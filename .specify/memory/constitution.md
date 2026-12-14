@@ -1,20 +1,3 @@
-<!--
-Rapport d'impact de synchronisation (Sync Impact Report)
-- Changement de version : (gabarit non rempli) → 1.0.0
-- Principes définis (création initiale) :
-  - [PRINCIPLE_1_NAME] → I. Simplicité d'abord
-  - [PRINCIPLE_2_NAME] → II. Tests obligatoires, écrits avant le code (NON NÉGOCIABLE)
-  - [PRINCIPLE_3_NAME] → III. La spec comme source de vérité
-  - [PRINCIPLE_4_NAME] → IV. Traçabilité
-  - [PRINCIPLE_5_NAME] → V. Exécutable partout
-- Sections ajoutées : « Contraintes du projet », « Flux de développement et contrôles qualité »,
-  « Gouvernance »
-- Sections supprimées : aucune
-- Gabarits dépendants : non modifiés (ils lisent la constitution à l'exécution)
-- TODO différés : aucun. Le README avec la commande unique d'installation/test n'existe pas
-  encore ; il devra être créé avec la première fonctionnalité livrée (cf. principe V).
--->
-
 # Constitution du POC Réservation de Salles
 
 Projet POC (preuve de concept) de réservation de salles de réunion, à but pédagogique.
