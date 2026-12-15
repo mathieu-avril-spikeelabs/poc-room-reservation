@@ -79,10 +79,6 @@ async fn post_json(app: &Router, chemin: &str, corps: &str) -> (StatusCode, Valu
     lire(app, requete).await
 }
 
-#[expect(
-    dead_code,
-    reason = "utilisé par les tests de consultation de US3 (T064 et suivantes)"
-)]
 async fn get(app: &Router, uri: &str) -> (StatusCode, Value) {
     let requete = Request::get(uri).body(Body::empty()).expect("requête GET");
     lire(app, requete).await
@@ -340,4 +336,70 @@ async fn post_requete_illisible_400() {
             "message vide pour : {corps_requete}"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// User Story 3 : consulter les réservations d'une salle pour une journée
+// ---------------------------------------------------------------------------
+
+/// Crée une réservation d'Atlas et vérifie qu'elle est acceptée.
+async fn reserver_atlas(app: &Router, date: &str, debut: &str, fin: &str, participants: u32) {
+    let corps_requete = format!(
+        r#"{{"date":"{date}","start":"{debut}","end":"{fin}","participants":{participants}}}"#
+    );
+    let (statut, corps) = post_json(app, "/rooms/Atlas/reservations", &corps_requete).await;
+    assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+}
+
+/// US3-1, FR-009, SC-004 : réservations du jour seulement, triées par heure de début, sans
+/// `message` (schéma `DayReservations`).
+#[tokio::test]
+async fn get_journee_triee_200() {
+    let app = app(horloge_defaut);
+    reserver_atlas(&app, "2027-01-15", "14:00", "15:00", 3).await;
+    reserver_atlas(&app, "2027-01-15", "09:00", "10:00", 4).await;
+    reserver_atlas(&app, "2027-01-15", "11:00", "12:30", 5).await;
+    reserver_atlas(&app, "2027-01-16", "09:00", "10:00", 2).await;
+
+    let (statut, corps) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+    assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+    assert_eq!(corps["room"], "Atlas");
+    assert_eq!(corps["date"], "2027-01-15");
+    let liste = corps["reservations"]
+        .as_array()
+        .expect("tableau de réservations");
+    let resume: Vec<(&str, &str, u64)> = liste
+        .iter()
+        .map(|r| {
+            (
+                r["start"].as_str().unwrap_or_default(),
+                r["end"].as_str().unwrap_or_default(),
+                r["participants"].as_u64().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        resume,
+        vec![("09:00", "10:00", 4), ("11:00", "12:30", 5), ("14:00", "15:00", 3)]
+    );
+    assert!(corps.get("message").is_none(), "message inattendu : {corps}");
+}
+
+/// US3-2, FR-009 : journée vide → liste vide et `message` non vide.
+#[tokio::test]
+async fn get_journee_vide_avec_message() {
+    let app = app(horloge_defaut);
+    let (statut, corps) = get(&app, "/rooms/Atlas/reservations?date=2027-01-20").await;
+    assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+    assert_eq!(corps["reservations"], serde_json::json!([]));
+    let message = corps["message"].as_str().unwrap_or_default();
+    assert!(!message.trim().is_empty(), "message absent : {corps}");
+}
+
+/// US3-4, FR-009 : consultation d'une salle inconnue → 404 ROOM_NOT_FOUND.
+#[tokio::test]
+async fn get_salle_inconnue_404() {
+    let app = app(horloge_defaut);
+    let (statut, corps) = get(&app, "/rooms/Zephyr/reservations?date=2027-01-15").await;
+    assert_erreur(statut, &corps, StatusCode::NOT_FOUND, "ROOM_NOT_FOUND");
 }
