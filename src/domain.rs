@@ -154,8 +154,16 @@ pub fn reservations_for_day(
     room: &str,
     date: NaiveDate,
 ) -> Result<Vec<Reservation>, Refusal> {
-    let _ = (rooms, existing, room, date);
-    todo!()
+    if !rooms.iter().any(|r| r.name == room) {
+        return Err(Refusal::RoomNotFound(room.to_string()));
+    }
+    let mut day: Vec<Reservation> = existing
+        .iter()
+        .filter(|r| r.room == room && r.date == date)
+        .cloned()
+        .collect();
+    day.sort_by_key(|r| r.start);
+    Ok(day)
 }
 
 #[cfg(test)]
