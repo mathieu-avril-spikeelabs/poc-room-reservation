@@ -105,6 +105,11 @@ pub fn validate_booking(
         return Err(Refusal::MisalignedTimes);
     }
 
+    // 4. Participants strictement positifs (FR-005).
+    if request.participants < 1 {
+        return Err(Refusal::InvalidParticipants);
+    }
+
     Ok(Reservation {
         room: request.room.clone(),
         date: request.date,
