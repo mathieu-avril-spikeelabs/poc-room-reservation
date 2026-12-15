@@ -94,6 +94,11 @@ pub fn validate_booking(
         return Err(Refusal::RoomNotFound(request.room.clone()));
     };
 
+    // 2. Créneau valide : fin strictement postérieure au début, le même jour (FR-010).
+    if request.end <= request.start {
+        return Err(Refusal::InvalidSlot);
+    }
+
     Ok(Reservation {
         room: request.room.clone(),
         date: request.date,
