@@ -235,8 +235,8 @@ données par `POST` et dépendent donc de US1 (et de US2 pour T065–T066).
 
 **Objectif** : suite verte, code propre, couverture de la spec prouvée, guide rapide déroulé.
 
-- [ ] T073 Lancer `cargo test` depuis la racine : 52 tests exécutés, 0 échec, 0 ignoré ; constater par `grep -rn "#\[ignore\]" src tests` qu'aucun test n'est désactivé — principe II, SC-001 à SC-004
-- [ ] T074 Lancer `cargo clippy --all-targets -- -D warnings` et corriger chaque avertissement dans le fichier signalé (`src/*.rs`, `src/domain/tests.rs`, `tests/api.rs`) jusqu'à zéro avertissement, puis relancer `cargo test` — principe I
+- [x] T073 Lancer `cargo test` depuis la racine : 52 tests exécutés, 0 échec, 0 ignoré ; constater par `grep -rn "#\[ignore\]" src tests` qu'aucun test n'est désactivé — principe II, SC-001 à SC-004
+- [x] T074 Lancer `cargo clippy --all-targets -- -D warnings` et corriger chaque avertissement dans le fichier signalé (`src/*.rs`, `src/domain/tests.rs`, `tests/api.rs`) jusqu'à zéro avertissement, puis relancer `cargo test` — principe I
 - [ ] T075 Lancer `cargo fmt --check` ; en cas d'écart, lancer `cargo fmt`, relancer `cargo fmt --check` (aucune sortie) puis `cargo test` — principe V
 - [ ] T076 Vérifier l'isolation du domaine : `grep -n "axum\|tokio\|Local::now\|SystemTime" src/domain.rs` ne renvoie rien (fonction pure, horloge injectée) — exigences de conception n° 1 et 2, research.md R9, R13
 - [ ] T077 Vérifier la couverture de la spec : pour chaque ligne de l'[annexe](#annexe--matrice-de-couverture) (23 scénarios d'acceptation US1-1 à US3-4, 9 cas limites, FR-001), confirmer que chaque test cité existe sous ce nom exact (`grep -n "fn <nom>" src/domain/tests.rs src/rooms.rs tests/api.rs`) et qu'il passe ; tout manque se corrige par un nouveau test écrit et vu en échec avant le code — principe II, principe IV, SC-001 à SC-004
