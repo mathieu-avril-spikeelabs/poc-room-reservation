@@ -218,7 +218,7 @@ données par `POST` et dépendent donc de US1 (et de US2 pour T065–T066).
 - [x] T065 [US3] Écrire `get_journee_vide_avec_message` (`reservations: []` et `message` présent, non vide) et `get_salle_inconnue_404` (`404 ROOM_NOT_FOUND`) dans `tests/api.rs` — US3-2, US3-4, FR-009
 - [x] T066 [US3] Écrire `get_date_absente_ou_invalide_400` (sans `date`, puis `date=2027-13-01` → `400 INVALID_REQUEST`) dans `tests/api.rs`, et compléter `post_requete_illisible_400` (T045) par un GET final d'Atlas le 2027-01-15 constatant une liste vide — FR-012, US2-12, CL demande illisible (consultation)
 - [x] T067 [US3] Écrire `post_refus_n_enregistre_rien` dans `tests/api.rs` : POST accepté 10:00–11:00, POST en conflit 10:30–11:30 refusé (`409`), puis GET du 2027-01-15 → une seule réservation — FR-007, US2-1, SC-001
-- [ ] T068 [US3] Rouge : lancer `cargo test` et constater l'échec des 4 tests du domaine de T062–T063 (panique `not yet implemented`) et des 6 tests d'API de T064–T067 (`405`, aucune route GET) ; les 43 tests des phases précédentes, hors `post_requete_illisible_400` complété, restent verts — principe II
+- [x] T068 [US3] Rouge : lancer `cargo test` et constater l'échec des 4 tests du domaine de T062–T063 (panique `not yet implemented`) et des 6 tests d'API de T064–T067 (`405`, aucune route GET) ; les 43 tests des phases précédentes, hors `post_requete_illisible_400` complété, restent verts — principe II
 
 ### Implémentation de la User Story 3
 
