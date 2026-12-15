@@ -158,6 +158,26 @@ impl From<&Reservation> for ReservationDto {
     }
 }
 
+/// Réservations d'une salle pour une journée (schéma `DayReservations` du contrat).
+#[derive(Debug, Serialize)]
+pub struct DayReservationsDto {
+    pub room: String,
+    /// `YYYY-MM-DD`.
+    pub date: String,
+    /// Triées par heure de début croissante (FR-009, SC-004).
+    pub reservations: Vec<ReservationDto>,
+    /// Présent uniquement si `reservations` est vide (US3-2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// Paramètres de requête de la consultation ; `date` est facultative ici pour que son absence
+/// soit traitée comme une demande illisible (FR-012) et non par le rejet générique d'axum.
+#[derive(Debug, Deserialize)]
+pub struct DayQuery {
+    pub date: Option<String>,
+}
+
 /// Vrai si `s` a exactement la forme `pattern`, où `9` désigne un chiffre ASCII et tout autre
 /// caractère doit apparaître tel quel.
 fn has_shape(s: &str, pattern: &str) -> bool {
