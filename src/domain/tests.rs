@@ -152,3 +152,247 @@ fn cl_dernier_creneau_23h30() {
         Ok(resa("Atlas", d(2027, 1, 15), h(23, 0), h(23, 30), 5))
     );
 }
+
+// ---------------------------------------------------------------------------
+// User Story 2 : refus des réservations invalides (variante exacte, SC-003)
+// ---------------------------------------------------------------------------
+
+/// US2-6, FR-005, FR-007 (priorité 1) : salle inconnue, nom demandé repris dans le motif.
+#[test]
+fn us2_6_salle_inconnue() {
+    let demande = req("Zéphyr", d(2027, 1, 15), h(10, 0), h(11, 0), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::RoomNotFound("Zéphyr".to_string()))
+    );
+}
+
+/// US2-5, FR-005 : fin antérieure au début.
+#[test]
+fn us2_5_fin_avant_debut() {
+    let demande = req("Atlas", d(2027, 1, 15), h(11, 0), h(10, 0), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::InvalidSlot)
+    );
+}
+
+/// FR-005, cas limite : début égal à la fin (durée nulle).
+#[test]
+fn cl_debut_egal_fin() {
+    let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(10, 0), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::InvalidSlot)
+    );
+}
+
+/// FR-010, cas limite : une fin à 00:00 n'est pas postérieure à 23:00 le même jour.
+#[test]
+fn cl_fin_a_minuit() {
+    let demande = req("Atlas", d(2027, 1, 15), h(23, 0), h(0, 0), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::InvalidSlot)
+    );
+}
+
+/// US2-7, FR-011 : début non aligné (14:20).
+#[test]
+fn us2_7_debut_non_aligne() {
+    let demande = req("Atlas", d(2027, 1, 15), h(14, 20), h(16, 0), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::MisalignedTimes)
+    );
+}
+
+/// US2-8, FR-011 : fin non alignée (10:45).
+#[test]
+fn us2_8_fin_non_alignee() {
+    let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(10, 45), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::MisalignedTimes)
+    );
+}
+
+/// FR-005, cas limite : zéro participant.
+#[test]
+fn cl_participants_nuls() {
+    let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 0);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::InvalidParticipants)
+    );
+}
+
+/// FR-005, cas limite : nombre de participants négatif.
+#[test]
+fn cl_participants_negatifs() {
+    let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), -3);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::InvalidParticipants)
+    );
+}
+
+/// US2-10, FR-006 : créneau terminé au moment de la demande.
+#[test]
+fn us2_10_creneau_passe() {
+    let demande = req("Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 5);
+    let now = at(d(2027, 1, 15), 10, 12);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now),
+        Err(Refusal::SlotInPast)
+    );
+}
+
+/// US2-11, FR-006 : fin égale au moment de la demande, le créneau est terminé.
+#[test]
+fn us2_11_fin_egale_au_moment_de_la_demande() {
+    let demande = req("Atlas", d(2027, 1, 15), h(9, 30), h(10, 0), 5);
+    let now = at(d(2027, 1, 15), 10, 0);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now),
+        Err(Refusal::SlotInPast)
+    );
+}
+
+/// FR-006, cas limite : un créneau de la veille est dans le passé.
+#[test]
+fn cl_jour_precedent_dans_le_passe() {
+    let demande = req("Atlas", d(2027, 1, 14), h(14, 0), h(15, 0), 5);
+    let now = at(d(2027, 1, 15), 10, 12);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now),
+        Err(Refusal::SlotInPast)
+    );
+}
+
+/// US2-4, FR-004 : 9 participants pour Atlas (capacité 8).
+#[test]
+fn us2_4_capacite_depassee() {
+    let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 9);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::CapacityExceeded { capacity: 8 })
+    );
+}
+
+/// US2-1, FR-003 : chevauchement partiel.
+#[test]
+fn us2_1_chevauchement_partiel() {
+    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+    let demande = req("Atlas", d(2027, 1, 15), h(10, 30), h(11, 30), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &existantes, now_default()),
+        Err(Refusal::SlotAlreadyBooked)
+    );
+}
+
+/// US2-2, FR-003, cas limite : créneau demandé englobant l'existant.
+#[test]
+fn us2_2_creneau_englobant() {
+    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+    let demande = req("Atlas", d(2027, 1, 15), h(9, 0), h(12, 0), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &existantes, now_default()),
+        Err(Refusal::SlotAlreadyBooked)
+    );
+}
+
+/// US2-3, FR-003, cas limite : créneau demandé inclus dans l'existant.
+#[test]
+fn us2_3_creneau_inclus() {
+    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(12, 0), 4)];
+    let demande = req("Atlas", d(2027, 1, 15), h(10, 30), h(11, 30), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &existantes, now_default()),
+        Err(Refusal::SlotAlreadyBooked)
+    );
+}
+
+/// FR-003 (garde-fou) : même horaire, même salle, autre date accepté.
+#[test]
+fn cl_meme_horaire_autre_date() {
+    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+    let demande = req("Atlas", d(2027, 1, 16), h(10, 0), h(11, 0), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &existantes, now_default()),
+        Ok(resa("Atlas", d(2027, 1, 16), h(10, 0), h(11, 0), 5))
+    );
+}
+
+/// US2-9, FR-007 (6 > 7) : capacité dépassée signalée avant le chevauchement.
+#[test]
+fn us2_9_capacite_prioritaire_sur_chevauchement() {
+    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+    let demande = req("Atlas", d(2027, 1, 15), h(10, 30), h(11, 30), 12);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &existantes, now_default()),
+        Err(Refusal::CapacityExceeded { capacity: 8 })
+    );
+}
+
+/// FR-007 (1 > 2), cas limite plusieurs motifs : salle inconnue avant créneau invalide.
+#[test]
+fn cl_priorite_salle_inconnue_avant_creneau_invalide() {
+    let demande = req("Zéphyr", d(2027, 1, 15), h(11, 0), h(10, 0), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::RoomNotFound("Zéphyr".to_string()))
+    );
+}
+
+/// FR-007 (1 > 3), cas limite plusieurs motifs : salle inconnue avant horaires non alignés.
+#[test]
+fn cl_priorite_salle_inconnue_avant_non_aligne() {
+    let demande = req("Zéphyr", d(2027, 1, 15), h(14, 20), h(16, 0), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::RoomNotFound("Zéphyr".to_string()))
+    );
+}
+
+/// FR-007 (2 > 3), cas limite plusieurs motifs : créneau invalide avant horaires non alignés.
+#[test]
+fn cl_priorite_invalide_avant_non_aligne() {
+    let demande = req("Atlas", d(2027, 1, 15), h(14, 20), h(14, 20), 5);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::InvalidSlot)
+    );
+}
+
+/// FR-007 (3 > 4), cas limite plusieurs motifs : horaires non alignés avant participants.
+#[test]
+fn cl_priorite_non_aligne_avant_participants() {
+    let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(10, 45), 0);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now_default()),
+        Err(Refusal::MisalignedTimes)
+    );
+}
+
+/// FR-007 (4 > 5), cas limite plusieurs motifs : participants invalides avant créneau passé.
+#[test]
+fn cl_priorite_participants_avant_passe() {
+    let demande = req("Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 0);
+    let now = at(d(2027, 1, 15), 10, 12);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now),
+        Err(Refusal::InvalidParticipants)
+    );
+}
+
+/// FR-007 (5 > 6), cas limite plusieurs motifs : créneau passé avant capacité dépassée.
+#[test]
+fn cl_priorite_passe_avant_capacite() {
+    let demande = req("Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 9);
+    let now = at(d(2027, 1, 15), 10, 12);
+    assert_eq!(
+        validate_booking(&demande, &rooms(), &[], now),
+        Err(Refusal::SlotInPast)
+    );
+}
