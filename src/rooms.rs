@@ -1,5 +1,21 @@
 //! Salles prédéfinies, fournies au démarrage (FR-001, research.md R10).
 
+use crate::domain::Room;
+
+/// Liste en dur des salles : Atlas (8) et Borée (4).
+pub fn default_rooms() -> Vec<Room> {
+    vec![
+        Room {
+            name: "Atlas".to_string(),
+            capacity: 8,
+        },
+        Room {
+            name: "Borée".to_string(),
+            capacity: 4,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
