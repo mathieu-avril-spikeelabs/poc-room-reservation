@@ -21,7 +21,7 @@ use axum::{
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{BookingRequest, Reservation, Room, validate_booking};
+use crate::domain::{BookingRequest, Refusal, Reservation, Room, validate_booking};
 
 /// État partagé de l'application (research.md R7, R9).
 pub struct AppState {
@@ -153,5 +153,56 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = serde_json::json!({ "code": self.code, "message": self.message });
         (self.status, Json(body)).into_response()
+    }
+}
+
+impl From<Refusal> for ApiError {
+    /// Correspondance motif de refus → statut, code stable et message français
+    /// (research.md R11, exemples de `contracts/openapi.yaml`).
+    fn from(refusal: Refusal) -> Self {
+        let unprocessable = |code, message: &str| ApiError {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            code,
+            message: message.to_string(),
+        };
+        match refusal {
+            Refusal::RoomNotFound(name) => ApiError {
+                status: StatusCode::NOT_FOUND,
+                code: "ROOM_NOT_FOUND",
+                message: format!("Salle inconnue : « {name} »."),
+            },
+            Refusal::InvalidSlot => unprocessable(
+                "INVALID_SLOT",
+                "Créneau invalide : l'heure de fin doit être strictement postérieure à l'heure \
+                 de début, le même jour.",
+            ),
+            Refusal::MisalignedTimes => unprocessable(
+                "MISALIGNED_TIMES",
+                "Horaires non alignés : le début et la fin doivent tomber sur une tranche de \
+                 30 minutes (minutes à 00 ou 30).",
+            ),
+            Refusal::InvalidParticipants => unprocessable(
+                "INVALID_PARTICIPANTS",
+                "Nombre de participants invalide : il doit être un entier strictement positif.",
+            ),
+            Refusal::SlotInPast => unprocessable(
+                "SLOT_IN_PAST",
+                "Créneau dans le passé : le créneau demandé est déjà terminé.",
+            ),
+            Refusal::CapacityExceeded { capacity } => ApiError {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "CAPACITY_EXCEEDED",
+                message: format!(
+                    "Capacité dépassée : la salle accueille au maximum {capacity} participants."
+                ),
+            },
+            Refusal::SlotAlreadyBooked => ApiError {
+                status: StatusCode::CONFLICT,
+                code: "SLOT_ALREADY_BOOKED",
+                message: "Créneau déjà réservé : la salle est déjà réservée sur une partie du \
+                          créneau demandé."
+                    .to_string(),
+            },
+        }
     }
 }

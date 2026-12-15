@@ -113,8 +113,8 @@ pub fn validate_booking(
         return Err(Refusal::SlotInPast);
     }
 
-    // 6. Capacité de la salle, limite inclusive (FR-004). Après la règle 4, `participants`
-    // est compris entre 1 et la capacité : la conversion en `u32` ne peut plus échouer.
+    // 6. Capacité de la salle, limite inclusive (FR-004). Après la règle 4, `participants` est
+    // positif : un échec de conversion en `u32` signifie qu'il dépasse toute capacité.
     let participants = match u32::try_from(request.participants) {
         Ok(n) if n <= room.capacity => n,
         _ => {
