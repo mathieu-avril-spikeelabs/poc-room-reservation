@@ -3,7 +3,7 @@
 //! Aucune dépendance HTTP ni lecture d'horloge : le moment de la demande est fourni en
 //! paramètre (research.md R9, R13).
 
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 
 /// Salle de réunion prédéfinie (FR-001, data-model.md §1).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,15 +87,61 @@ pub fn validate_booking(
     existing: &[Reservation],
     now: NaiveDateTime,
 ) -> Result<Reservation, Refusal> {
-    let _ = (rooms, existing, now);
+    // 1. Salle connue (comparaison exacte, sensible à la casse).
+    let Some(room) = rooms.iter().find(|r| r.name == request.room) else {
+        return Err(Refusal::RoomNotFound(request.room.clone()));
+    };
+
+    // 2. Créneau valide : fin strictement postérieure au début, le même jour (FR-010).
+    if request.end <= request.start {
+        return Err(Refusal::InvalidSlot);
+    }
+
+    // 3. Horaires alignés sur une tranche de 30 minutes (FR-011).
+    let aligned = |t: NaiveTime| t.second() == 0 && matches!(t.minute(), 0 | 30);
+    if !aligned(request.start) || !aligned(request.end) {
+        return Err(Refusal::MisalignedTimes);
+    }
+
+    // 4. Participants strictement positifs (FR-005).
+    if request.participants < 1 {
+        return Err(Refusal::InvalidParticipants);
+    }
+
+    // 5. Créneau non terminé au moment de la demande ; un créneau en cours est accepté (FR-006).
+    if request.date.and_time(request.end) <= now {
+        return Err(Refusal::SlotInPast);
+    }
+
+    // 6. Capacité de la salle, limite inclusive (FR-004). Après la règle 4, `participants` est
+    // positif : un échec de conversion en `u32` signifie qu'il dépasse toute capacité.
+    let participants = match u32::try_from(request.participants) {
+        Ok(n) if n <= room.capacity => n,
+        _ => {
+            return Err(Refusal::CapacityExceeded {
+                capacity: room.capacity,
+            });
+        }
+    };
+
+    // 7. Aucun chevauchement dans la même salle à la même date (FR-003) ; inégalités strictes,
+    // des créneaux adjacents ne se chevauchent donc pas.
+    let overlaps = existing.iter().any(|r| {
+        r.room == request.room
+            && r.date == request.date
+            && request.start < r.end
+            && r.start < request.end
+    });
+    if overlaps {
+        return Err(Refusal::SlotAlreadyBooked);
+    }
+
     Ok(Reservation {
         room: request.room.clone(),
         date: request.date,
         start: request.start,
         end: request.end,
-        // Provisoire : les règles 4 (participants ≥ 1) et 6 (capacité), ajoutées avec US2,
-        // rendront cette conversion infaillible.
-        participants: u32::try_from(request.participants).unwrap_or_default(),
+        participants,
     })
 }
 

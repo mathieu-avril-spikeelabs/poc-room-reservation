@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::post,
@@ -21,7 +21,7 @@ use axum::{
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{BookingRequest, Reservation, Room, validate_booking};
+use crate::domain::{BookingRequest, Refusal, Reservation, Room, validate_booking};
 
 /// État partagé de l'application (research.md R7, R9).
 pub struct AppState {
@@ -45,11 +45,21 @@ pub fn router(state: AppState) -> Router {
 async fn create_reservation(
     State(state): State<Arc<AppState>>,
     Path(room): Path<String>,
-    Json(dto): Json<BookingRequestDto>,
+    body: Result<Json<BookingRequestDto>, JsonRejection>,
 ) -> Response {
-    // Provisoire : une demande illisible ou refusée donne 400 sans corps (remplacé avec US2).
-    let Some(request) = dto.into_request(room) else {
-        return StatusCode::BAD_REQUEST.into_response();
+    // Corps illisible : JSON invalide, champ absent ou de mauvais type (FR-012, research.md R2).
+    let Ok(Json(dto)) = body else {
+        return ApiError::invalid_request(
+            "Requête invalide : le corps doit être un objet JSON avec les champs « date », \
+             « start » et « end » (chaînes) et « participants » (nombre).",
+        )
+        .into_response();
+    };
+    // Formats analysés avant tout appel au domaine : une salle inconnue avec une date
+    // illisible donne donc 400 et non 404 (FR-012 avant FR-007).
+    let request = match dto.into_request(room) {
+        Ok(request) => request,
+        Err(error) => return error.into_response(),
     };
     let now = (state.now)();
     let mut reservations = state.reservations.lock().expect("verrou des réservations");
@@ -60,7 +70,8 @@ async fn create_reservation(
             reservations.push(reservation);
             (StatusCode::CREATED, Json(dto)).into_response()
         }
-        Err(_) => StatusCode::BAD_REQUEST.into_response(),
+        // Refus : rien n'est enregistré, le motif prioritaire est renvoyé (FR-007).
+        Err(refusal) => ApiError::from(refusal).into_response(),
     }
 }
 
@@ -74,16 +85,51 @@ pub struct BookingRequestDto {
 }
 
 impl BookingRequestDto {
-    /// Analyse les formats (data-model.md §3) ; `None` si un champ est illisible.
-    fn into_request(self, room: String) -> Option<BookingRequest> {
-        Some(BookingRequest {
+    /// Analyse les formats (data-model.md §3) ; `INVALID_REQUEST` désignant le premier champ
+    /// illisible sinon (FR-012).
+    fn into_request(self, room: String) -> Result<BookingRequest, ApiError> {
+        let time = |field: &str, value: &str| {
+            parse_time(value).ok_or_else(|| {
+                ApiError::invalid_request(format!(
+                    "Requête invalide : le champ « {field} » doit être une heure au format HH:MM \
+                     (00:00 à 23:59)."
+                ))
+            })
+        };
+        Ok(BookingRequest {
             room,
-            date: parse_date(&self.date)?,
-            start: parse_time(&self.start)?,
-            end: parse_time(&self.end)?,
-            // Provisoire : conversion complétée avec US2 (T060).
-            participants: self.participants.as_i64()?,
+            date: parse_date(&self.date).ok_or_else(|| {
+                ApiError::invalid_request(
+                    "Requête invalide : le champ « date » doit être une date réelle au format \
+                     AAAA-MM-JJ.",
+                )
+            })?,
+            start: time("start", &self.start)?,
+            end: time("end", &self.end)?,
+            participants: participants_to_i64(&self.participants),
         })
+    }
+}
+
+/// Convertit le nombre JSON de participants (data-model.md §3, research.md R8) : tout nombre
+/// est lisible, la validité est décidée par le domaine.
+///
+/// - entier représentable → `i64` ;
+/// - entier au-delà de `i64::MAX` → `i64::MAX` (capacité dépassée) ;
+/// - nombre à valeur entière hors bornes (`1e30`, `-1e30`) → saturé à `i64::MAX` / `i64::MIN` ;
+/// - nombre non entier (`2.5`) → `0`, que le domaine refuse en `InvalidParticipants` à la
+///   priorité 4, après les règles 1 à 3 (FR-007).
+fn participants_to_i64(n: &serde_json::Number) -> i64 {
+    if let Some(i) = n.as_i64() {
+        return i;
+    }
+    if n.as_u64().is_some() {
+        return i64::MAX;
+    }
+    match n.as_f64() {
+        // Conversion `as` saturante : hors bornes, la valeur est ramenée à `i64::MIN..=i64::MAX`.
+        Some(f) if f.fract() == 0.0 => f as i64,
+        _ => 0,
     }
 }
 
@@ -149,9 +195,71 @@ pub struct ApiError {
     pub message: String,
 }
 
+impl ApiError {
+    /// Demande illisible (FR-012) : `400 INVALID_REQUEST`, le message désigne le champ en cause.
+    pub fn invalid_request(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            code: "INVALID_REQUEST",
+            message: message.into(),
+        }
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = serde_json::json!({ "code": self.code, "message": self.message });
         (self.status, Json(body)).into_response()
+    }
+}
+
+impl From<Refusal> for ApiError {
+    /// Correspondance motif de refus → statut, code stable et message français
+    /// (research.md R11, exemples de `contracts/openapi.yaml`).
+    fn from(refusal: Refusal) -> Self {
+        let unprocessable = |code, message: &str| ApiError {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            code,
+            message: message.to_string(),
+        };
+        match refusal {
+            Refusal::RoomNotFound(name) => ApiError {
+                status: StatusCode::NOT_FOUND,
+                code: "ROOM_NOT_FOUND",
+                message: format!("Salle inconnue : « {name} »."),
+            },
+            Refusal::InvalidSlot => unprocessable(
+                "INVALID_SLOT",
+                "Créneau invalide : l'heure de fin doit être strictement postérieure à l'heure \
+                 de début, le même jour.",
+            ),
+            Refusal::MisalignedTimes => unprocessable(
+                "MISALIGNED_TIMES",
+                "Horaires non alignés : le début et la fin doivent tomber sur une tranche de \
+                 30 minutes (minutes à 00 ou 30).",
+            ),
+            Refusal::InvalidParticipants => unprocessable(
+                "INVALID_PARTICIPANTS",
+                "Nombre de participants invalide : il doit être un entier strictement positif.",
+            ),
+            Refusal::SlotInPast => unprocessable(
+                "SLOT_IN_PAST",
+                "Créneau dans le passé : le créneau demandé est déjà terminé.",
+            ),
+            Refusal::CapacityExceeded { capacity } => ApiError {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "CAPACITY_EXCEEDED",
+                message: format!(
+                    "Capacité dépassée : la salle accueille au maximum {capacity} participants."
+                ),
+            },
+            Refusal::SlotAlreadyBooked => ApiError {
+                status: StatusCode::CONFLICT,
+                code: "SLOT_ALREADY_BOOKED",
+                message: "Créneau déjà réservé : la salle est déjà réservée sur une partie du \
+                          créneau demandé."
+                    .to_string(),
+            },
+        }
     }
 }
