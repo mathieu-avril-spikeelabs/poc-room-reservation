@@ -3,7 +3,7 @@
 //! Aucune dépendance HTTP ni lecture d'horloge : le moment de la demande est fourni en
 //! paramètre (research.md R9, R13).
 
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 
 /// Salle de réunion prédéfinie (FR-001, data-model.md §1).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +97,12 @@ pub fn validate_booking(
     // 2. Créneau valide : fin strictement postérieure au début, le même jour (FR-010).
     if request.end <= request.start {
         return Err(Refusal::InvalidSlot);
+    }
+
+    // 3. Horaires alignés sur une tranche de 30 minutes (FR-011).
+    let aligned = |t: NaiveTime| t.second() == 0 && matches!(t.minute(), 0 | 30);
+    if !aligned(request.start) || !aligned(request.end) {
+        return Err(Refusal::MisalignedTimes);
     }
 
     Ok(Reservation {
