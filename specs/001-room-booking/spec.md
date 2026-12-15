@@ -13,6 +13,7 @@
 ### Session 2026-12-15
 
 - Q: Une réservation dont le début est déjà passé mais dont la fin ne l'est pas encore (par exemple 10:00–10:30 demandé à 10:12) doit-elle être refusée pour « créneau dans le passé » ? → A: Non, elle est acceptée : seul un créneau dont la fin est égale ou antérieure au moment de la demande est refusé ; le créneau en cours est réservable.
+- Q: Que se passe-t-il pour une demande dont la date, les heures ou le nombre de participants ne peuvent pas être lus (format invalide, date inexistante comme le 2027-02-30, champ manquant) ? → A: Elle est rejetée comme demande illisible, avant tout motif de FR-007 (y compris « salle inconnue ») ; aucune réservation n'est créée (FR-012). Il en va de même d'une consultation dont la date ne peut pas être lue.
 
 ## Scénarios utilisateur et tests *(obligatoire)*
 
@@ -68,6 +69,7 @@ de 14:20 à 16:00 ; les trois sont refusées avec leur motif respectif et aucune
 9. **Given** une réservation d'Atlas (capacité 8) le 2027-01-15 de 10:00 à 11:00, **When** l'utilisateur réserve Atlas de 10:30 à 11:30 pour 12 participants, **Then** la réservation est refusée avec le seul motif « capacité dépassée » (prioritaire sur « créneau déjà réservé »).
 10. **Given** le moment de la demande est le 2027-01-15 à 10:12 et la salle « Atlas » est libre toute la matinée, **When** l'utilisateur réserve Atlas ce jour-là de 09:00 à 10:00, **Then** la réservation est refusée avec le motif « créneau dans le passé » et aucune réservation n'est créée.
 11. **Given** le moment de la demande est le 2027-01-15 à 10:00 exactement, **When** l'utilisateur réserve la salle « Atlas » ce jour-là de 09:30 à 10:00, **Then** la réservation est refusée avec le motif « créneau dans le passé » (une fin égale au moment de la demande est considérée comme passée).
+12. **Given** la salle « Atlas » (capacité 8), **When** l'utilisateur soumet une demande pour Atlas à la date 2027-02-30 (date inexistante) de 10:00 à 11:00 pour 5 participants, **Then** la demande est rejetée comme demande illisible, aucun motif de FR-007 n'est indiqué et aucune réservation n'est créée.
 
 ---
 
@@ -101,6 +103,7 @@ jour apparaissent, triées par heure de début.
 - Début non aligné (par exemple 14:20) ou fin non alignée (par exemple 10:45) : refusé (« horaires non alignés »).
 - Durée de 30 minutes exactement (par exemple 10:00–10:30) : acceptée, c'est la durée minimale ; aucune durée plus courte n'est possible puisque début et fin sont alignés et que la fin doit suivre le début.
 - Créneau dont la fin est égale ou antérieure au moment de la demande (par exemple 09:00–10:00 demandé à 10:12, ou un jour précédent) : refusé (« créneau dans le passé »). Créneau en cours, dont le début est passé mais pas la fin (par exemple 10:00–10:30 demandé à 10:12) : accepté s'il satisfait les autres règles.
+- Demande illisible (FR-012) : date inexistante (2027-02-30) ou mal écrite, heure mal écrite (25:00, 24:00, 9:00), nombre de participants qui n'est pas un nombre (« abc »), champ manquant : rejetée comme demande illisible, avant tout motif de FR-007, même si la salle est inconnue. En revanche, une heure bien écrite mais non alignée (10:45) est lisible (« horaires non alignés »), et un nombre non entier (2,5) est lisible mais refusé comme « nombre de participants invalide ». Une consultation dont la date est absente ou illisible est rejetée de la même façon.
 - Plusieurs motifs de refus applicables à une même demande : le système indique UN seul motif, le premier applicable dans l'ordre de priorité défini par FR-007. Exemples : 14:20 à 14:20 → « créneau invalide » (et non « horaires non alignés ») ; chevauchement et capacité dépassée → « capacité dépassée » ; salle inconnue avec des horaires non alignés → « salle inconnue ».
 
 ## Exigences *(obligatoire)*
@@ -113,7 +116,7 @@ jour apparaissent, triées par heure de début.
 - **FR-004**: Le système DOIT refuser une réservation dont le nombre de participants est strictement supérieur à la capacité de la salle.
 - **FR-005**: Le système DOIT refuser une réservation dont l'heure de fin n'est pas strictement postérieure à l'heure de début, dont le nombre de participants n'est pas un entier strictement positif, ou qui porte sur une salle inconnue.
 - **FR-006**: Le système DOIT refuser une réservation dont la fin est égale ou antérieure au moment de la demande. Un créneau en cours (début passé, fin future) n'est pas considéré comme passé et reste réservable.
-- **FR-007**: Lorsqu'une réservation est refusée, le système DOIT n'enregistrer aucune réservation et DOIT indiquer à l'utilisateur un seul motif de refus compréhensible : le premier applicable dans l'ordre de priorité suivant :
+- **FR-007**: Lorsqu'une demande lisible (voir FR-012) est refusée, le système DOIT n'enregistrer aucune réservation et DOIT indiquer à l'utilisateur un seul motif de refus compréhensible : le premier applicable dans l'ordre de priorité suivant :
   1. salle inconnue ;
   2. créneau invalide ;
   3. horaires non alignés (le motif rappelle que début et fin doivent tomber sur une tranche de 30 minutes, minutes à 00 ou 30) ;
@@ -125,6 +128,7 @@ jour apparaissent, triées par heure de début.
 - **FR-009**: Les utilisateurs DOIVENT pouvoir consulter, pour une salle et une date données, la liste des réservations de cette salle ce jour-là, triée par heure de début croissante, avec pour chacune l'heure de début, l'heure de fin et le nombre de participants.
 - **FR-010**: Une réservation DOIT commencer et se terminer le même jour calendaire.
 - **FR-011**: Le système DOIT refuser une réservation dont l'heure de début ou l'heure de fin ne tombe pas sur une tranche de 30 minutes (minutes égales à 00 ou 30). La durée minimale d'une réservation est donc de 30 minutes. Exemple : 14:30 → 16:00 est accepté ; 14:20 → 16:00 est refusé.
+- **FR-012**: Une demande dont la date, les heures ou le nombre de participants ne peuvent pas être lus (format invalide, date inexistante, champ manquant) DOIT être rejetée comme demande illisible, avant tout motif de FR-007 ; aucune réservation n'est enregistrée. Une demande de consultation (FR-009) dont la date ne peut pas être lue est rejetée de la même façon. Un nombre de participants lisible mais non entier ou non strictement positif relève du motif « nombre de participants invalide » (FR-005), et une heure lisible mais non alignée du motif « horaires non alignés » (FR-011).
 
 ### Key Entities
 
@@ -137,7 +141,7 @@ jour apparaissent, triées par heure de début.
 
 - **SC-001**: 100 % des demandes qui chevauchent une réservation existante de la même salle, dépassent sa capacité ou ont des horaires non alignés sur une tranche de 30 minutes sont refusées, vérifié par l'ensemble des scénarios d'acceptation et des cas limites ci-dessus.
 - **SC-002**: 100 % des demandes valides sont acceptées. Une demande est valide si elle porte sur une salle connue, que sa fin est strictement postérieure à son début le même jour, que son début et sa fin sont alignés sur une tranche de 30 minutes (minutes à 00 ou 30), que son nombre de participants est un entier strictement positif ne dépassant pas la capacité, que sa fin est postérieure au moment de la demande et que le créneau est libre.
-- **SC-003**: 100 % des refus indiquent exactement un motif, issu de la liste de FR-007, qui est le premier applicable dans l'ordre de priorité, et qui désigne l'élément de la demande à corriger.
+- **SC-003**: 100 % des refus de demandes lisibles indiquent exactement un motif, issu de la liste de FR-007, qui est le premier applicable dans l'ordre de priorité, et qui désigne l'élément de la demande à corriger ; 100 % des demandes illisibles sont rejetées comme telles (FR-012) sans qu'aucune réservation soit créée.
 - **SC-004**: La consultation d'une journée affiche exactement les réservations de la salle et de la date demandées, sans omission ni intrus, dans l'ordre chronologique.
 
 ## Assumptions
