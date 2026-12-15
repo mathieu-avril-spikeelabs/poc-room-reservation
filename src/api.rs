@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::post,
@@ -45,8 +45,16 @@ pub fn router(state: AppState) -> Router {
 async fn create_reservation(
     State(state): State<Arc<AppState>>,
     Path(room): Path<String>,
-    Json(dto): Json<BookingRequestDto>,
+    body: Result<Json<BookingRequestDto>, JsonRejection>,
 ) -> Response {
+    // Corps illisible : JSON invalide, champ absent ou de mauvais type (FR-012, research.md R2).
+    let Ok(Json(dto)) = body else {
+        return ApiError::invalid_request(
+            "Requête invalide : le corps doit être un objet JSON avec les champs « date », \
+             « start » et « end » (chaînes) et « participants » (nombre).",
+        )
+        .into_response();
+    };
     // Provisoire : une demande illisible donne 400 sans corps (remplacé en T058-T059).
     let Some(request) = dto.into_request(room) else {
         return StatusCode::BAD_REQUEST.into_response();
