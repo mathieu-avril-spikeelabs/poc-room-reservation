@@ -241,7 +241,7 @@ données par `POST` et dépendent donc de US1 (et de US2 pour T065–T066).
 - [x] T076 Vérifier l'isolation du domaine : `grep -n "axum\|tokio\|Local::now\|SystemTime" src/domain.rs` ne renvoie rien (fonction pure, horloge injectée) — exigences de conception n° 1 et 2, research.md R9, R13
 - [x] T077 Vérifier la couverture de la spec : pour chaque ligne de l'[annexe](#annexe--matrice-de-couverture) (23 scénarios d'acceptation US1-1 à US3-4, 9 cas limites, FR-001), confirmer que chaque test cité existe sous ce nom exact (`grep -n "fn <nom>" src/domain/tests.rs src/rooms.rs tests/api.rs`) et qu'il passe ; tout manque se corrige par un nouveau test écrit et vu en échec avant le code — principe II, principe IV, SC-001 à SC-004
 - [x] T078 Dérouler manuellement `specs/001-room-booking/quickstart.md` §2 : `TZ=Europe/Paris cargo run`, puis chaque commande `curl` dans l'ordre, en comparant statut et `code` aux résultats attendus (si la date réelle atteint le 2027-01-15, remplacer la date des exemples par une date future) ; arrêter le serveur — US1-1, US1-4, US2-1, US2-7, US2-9, US3-1, US3-2, US3-4, principe V
-- [ ] T079 [P] Compléter `README.md` : démarrage du serveur (`TZ=Europe/Paris cargo run`, écoute `127.0.0.1:3000`), liens vers `specs/001-room-booking/contracts/openapi.yaml` et `quickstart.md`, la commande unique `cargo test` restant en tête — principe V
+- [x] T079 [P] Compléter `README.md` : démarrage du serveur (`TZ=Europe/Paris cargo run`, écoute `127.0.0.1:3000`), liens vers `specs/001-room-booking/contracts/openapi.yaml` et `quickstart.md`, la commande unique `cargo test` restant en tête — principe V
 
 ---
 
