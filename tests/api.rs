@@ -389,9 +389,16 @@ async fn get_journee_triee_200() {
         .collect();
     assert_eq!(
         resume,
-        vec![("09:00", "10:00", 4), ("11:00", "12:30", 5), ("14:00", "15:00", 3)]
+        vec![
+            ("09:00", "10:00", 4),
+            ("11:00", "12:30", 5),
+            ("14:00", "15:00", 3)
+        ]
     );
-    assert!(corps.get("message").is_none(), "message inattendu : {corps}");
+    assert!(
+        corps.get("message").is_none(),
+        "message inattendu : {corps}"
+    );
 }
 
 /// US3-2, FR-009 : journée vide → liste vide et `message` non vide.
