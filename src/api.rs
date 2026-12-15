@@ -55,9 +55,11 @@ async fn create_reservation(
         )
         .into_response();
     };
-    // Provisoire : une demande illisible donne 400 sans corps (remplacé en T058-T059).
-    let Some(request) = dto.into_request(room) else {
-        return StatusCode::BAD_REQUEST.into_response();
+    // Formats analysés avant tout appel au domaine : une salle inconnue avec une date
+    // illisible donne donc 400 et non 404 (FR-012 avant FR-007).
+    let request = match dto.into_request(room) {
+        Ok(request) => request,
+        Err(error) => return error.into_response(),
     };
     let now = (state.now)();
     let mut reservations = state.reservations.lock().expect("verrou des réservations");
@@ -83,15 +85,33 @@ pub struct BookingRequestDto {
 }
 
 impl BookingRequestDto {
-    /// Analyse les formats (data-model.md §3) ; `None` si un champ est illisible.
-    fn into_request(self, room: String) -> Option<BookingRequest> {
-        Some(BookingRequest {
+    /// Analyse les formats (data-model.md §3) ; `INVALID_REQUEST` désignant le premier champ
+    /// illisible sinon (FR-012).
+    fn into_request(self, room: String) -> Result<BookingRequest, ApiError> {
+        let time = |field: &str, value: &str| {
+            parse_time(value).ok_or_else(|| {
+                ApiError::invalid_request(format!(
+                    "Requête invalide : le champ « {field} » doit être une heure au format HH:MM \
+                     (00:00 à 23:59)."
+                ))
+            })
+        };
+        Ok(BookingRequest {
             room,
-            date: parse_date(&self.date)?,
-            start: parse_time(&self.start)?,
-            end: parse_time(&self.end)?,
+            date: parse_date(&self.date).ok_or_else(|| {
+                ApiError::invalid_request(
+                    "Requête invalide : le champ « date » doit être une date réelle au format \
+                     AAAA-MM-JJ.",
+                )
+            })?,
+            start: time("start", &self.start)?,
+            end: time("end", &self.end)?,
             // Provisoire : conversion complétée avec US2 (T060).
-            participants: self.participants.as_i64()?,
+            participants: self.participants.as_i64().ok_or_else(|| {
+                ApiError::invalid_request(
+                    "Requête invalide : le champ « participants » doit être un nombre entier.",
+                )
+            })?,
         })
     }
 }
