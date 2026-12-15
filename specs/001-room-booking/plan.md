@@ -59,23 +59,21 @@ Vérification initiale (avant la phase 0), sur la base de la spec et du contexte
 | I. Simplicité | Pas d'abstraction « au cas où » | ✅ | Ni trait `Clock` (pointeur de fonction), ni trait de dépôt, ni couche service ; 2 modules (`domain`, `api`). Pas de CORS, pas de `GET /rooms`, pas d'identifiant de réservation. |
 | I. Simplicité | Une fonctionnalité à la fois | ✅ | Seule `001-room-booking` est en cours. |
 | II. Tests d'abord | Chaque règle métier testée, tests avant le code | ✅ | Matrice de tests ci-dessous : chaque scénario et cas limite a son test ; `/speckit-tasks` placera les tâches de test avant celles d'implémentation. Domaine testable sans réseau ni base. |
-| III. Spec source de vérité | Aucun comportement absent de la spec | ⚠️ → ✅ | Le statut `INVALID_REQUEST` (requête illisible) est un comportement de protocole non décrit par la spec. Il est signalé ci-dessous (« Points à remonter ») pour mise à jour de la spec **avant** l'implémentation. |
+| III. Spec source de vérité | Aucun comportement absent de la spec | ✅ | Chaque comportement observable de l'API découle d'une exigence de la spec, y compris le rejet `400 INVALID_REQUEST` d'une demande illisible, intégré à la spec (FR-012, US2-12, cas limite, clarification du 2026-12-15). |
 | IV. Traçabilité | Tâches et commits référencent les exigences | ✅ | Chaque test porte la référence FR/US dans son nom ; la matrice ci-dessous servira de base à `tasks.md`. |
 | V. Exécutable partout | `cargo test`, aucune dépendance système ni service externe | ✅ | Stockage en mémoire, pas de SQLite (qui exigerait un compilateur C), tests sans port réseau. Un README documentera la commande unique. |
 
 **Résultat** : porte franchie. Aucune violation nécessitant une justification
-(« Complexity Tracking » vide). Un point de vigilance relevant du principe III est traité
-ci-dessous.
+(« Complexity Tracking » vide). Le point relevant du principe III est traité (voir ci-dessous).
 
 ### Points à remonter dans la spec (principe III)
 
-1. **Requête illisible** : l'API répond `400 INVALID_REQUEST` à une requête qui ne peut pas être
-   lue (JSON invalide, champ manquant ou de mauvais type, date inexistante comme `2027-02-30`,
-   heure mal formée comme `25:00` ou `24:00`, paramètre `date` absent). Ce rejet précède les
-   motifs de FR-007, qui ne s'appliquent qu'à une demande lisible. Recommandation : ajouter une
-   clarification à la spec via `/speckit-clarify` avant `/speckit-implement`, par exemple « une
-   demande dont la date ou les heures ne sont pas lisibles est rejetée comme demande
-   illisible, avant tout motif de FR-007 ».
+1. ✅ **Traité — Requête illisible** : l'API répond `400 INVALID_REQUEST` à une requête qui ne
+   peut pas être lue (JSON invalide, champ manquant ou de mauvais type, date inexistante comme
+   `2027-02-30`, heure mal formée comme `25:00` ou `24:00`, paramètre `date` absent). Ce rejet
+   précède les motifs de FR-007, qui ne s'appliquent qu'à une demande lisible. Intégré à la spec
+   le 2026-12-15 : exigence **FR-012**, scénario **US2-12**, cas limite « Demande illisible » et
+   entrée de la section Clarifications.
 2. **Participants non entiers** (`2.5`) : traités comme « nombre de participants invalide »,
    conformément à la lettre de FR-005. Aucune modification de la spec n'est nécessaire.
 3. **Message de liste vide** (US3-2) : fourni par l'API dans un champ `message`, présent
@@ -137,7 +135,8 @@ constaté en échec avant le code qui le satisfait.
 
 ### Tests unitaires du domaine (`src/domain/tests.rs`)
 
-Jeu de données de base : salles Atlas (capacité 8) et Borée (capacité 10) construites dans le
+Jeu de données de base : salles Atlas (capacité 8) et Borée (capacité 4), comme la liste
+prédéfinie (research.md R10), construites dans le
 test ; date 2027-01-15. Moment de la demande par défaut : 2027-01-01 08:00 (avant tous les
 créneaux), sauf mention contraire. Chaque test vérifie le résultat exact (`Ok` avec la
 réservation attendue, ou `Err` avec la variante exacte de `Refusal`).
@@ -147,7 +146,7 @@ réservation attendue, ou `Err` avec la variante exacte de `Refusal`).
 | `us1_1_creneau_libre_accepte` | US1-1, FR-002, FR-008 | Atlas 10:00–11:00, 5 pers. → `Ok`, champs repris à l'identique |
 | `us1_2_capacite_inclusive` | US1-2, FR-004 | 8 pers. sur Atlas → `Ok` |
 | `us1_3_creneaux_adjacents` | US1-3, FR-003 | existant 10:00–11:00 ; 11:00–12:00 → `Ok` |
-| `us1_4_autre_salle_meme_creneau` | US1-4, FR-003 | existant Atlas 10:00–11:00 ; Borée 10:00–11:00 → `Ok` |
+| `us1_4_autre_salle_meme_creneau` | US1-4, FR-003 | existant Atlas 10:00–11:00 ; Borée 10:00–11:00, 3 pers. → `Ok` |
 | `us1_5_horaires_alignes_14h30_16h00` | US1-5, FR-011 | 14:30–16:00 → `Ok` |
 | `us1_6_duree_minimale_30_min` | US1-6, FR-011 | 10:00–10:30 → `Ok` |
 | `us1_7_creneau_en_cours_accepte` | US1-7, FR-006 | now 2027-01-15 10:12 ; 10:00–10:30 → `Ok` |
@@ -206,19 +205,19 @@ en français, forme JSON).
 | `post_capacite_depassee_422` | US2-4 | 422 `CAPACITY_EXCEEDED`, message contenant « 8 » |
 | `post_chevauchement_409` | US2-1 | 409 `SLOT_ALREADY_BOOKED` |
 | `post_refus_n_enregistre_rien` | FR-007 | POST accepté, puis POST en conflit refusé, puis GET → une seule réservation |
-| `post_requete_illisible_400` | Point à remonter n° 1 | JSON invalide, `date` = `2027-02-30`, `start` = `25:00`, `participants` = `"abc"`, champ manquant → 400 `INVALID_REQUEST` |
+| `post_requete_illisible_400` | US2-12, FR-012 | JSON invalide, `date` = `2027-02-30`, `start` = `25:00`, `participants` = `"abc"`, champ manquant → 400 `INVALID_REQUEST` ; salle inconnue + date illisible → 400 (FR-012 avant FR-007) ; GET ensuite : aucune réservation créée |
 | `post_salle_accentuee_encodee` | FR-001, US1-4 | `/rooms/Bor%C3%A9e/reservations` → 201, `room` = `Borée` |
 | `get_journee_triee_200` | US3-1, SC-004 | 3 POST dans le désordre + 1 autre jour → GET : 3 éléments triés |
 | `get_journee_vide_avec_message` | US3-2 | `reservations: []` et `message` présent |
 | `get_salle_inconnue_404` | US3-4 | 404 `ROOM_NOT_FOUND` |
-| `get_date_absente_ou_invalide_400` | Point à remonter n° 1 | sans `date` ou `date=2027-13-01` → 400 `INVALID_REQUEST` |
+| `get_date_absente_ou_invalide_400` | FR-012, cas limite « Demande illisible » | sans `date` ou `date=2027-13-01` → 400 `INVALID_REQUEST` |
 
 ### Correspondance avec les critères de succès
 
 - **SC-001** : tests `us2_*` et `cl_*` du domaine, tests de refus de l'API.
 - **SC-002** : tests `us1_*`, `cl_dernier_creneau_23h30`, `cl_meme_horaire_autre_date`.
 - **SC-003** : chaque test de refus compare la variante ou le `code` exact ; tests `cl_priorite_*`
-  et `us2_9` couvrent l'ordre complet de FR-007 (1>2, 1>3, 2>3, 3>4, 4>5, 5>6, 6>7).
+  et `us2_9` couvrent l'ordre complet de FR-007 (1>2, 1>3, 2>3, 3>4, 4>5, 5>6, 6>7) ; `post_requete_illisible_400` et `get_date_absente_ou_invalide_400` couvrent le rejet des demandes illisibles (FR-012).
 - **SC-004** : tests `us3_*` et `get_*`.
 
 ## Project Structure
@@ -266,8 +265,8 @@ principe II et les exigences n° 1 et 2 sans workspace ni couche supplémentaire
 | Principe | Statut | Constat après conception |
 |----------|--------|--------------------------|
 | I. Simplicité | ✅ | Dépendances d'exécution : `axum`, `tokio`, `serde`, `serde_json`, `chrono`, toutes justifiées (R2–R5) ; `tower` en test seulement (R6). Aucun trait introduit ; stockage `Vec` ; salles en dur ; pas de CORS, de journalisation, de configuration de port ni d'identifiant de réservation. |
-| II. Tests d'abord | ✅ | 35 tests unitaires du domaine + 1 test des salles + 16 tests d'intégration, qui couvrent les 22 scénarios d'acceptation, tous les cas limites et chaque paire consécutive de l'ordre FR-007. Domaine pur testable sans réseau ni base. Ordre « tests avant code » à imposer dans `tasks.md`. |
-| III. Spec source de vérité | ✅ sous réserve | Tout comportement métier vient de la spec. Seul `INVALID_REQUEST` (protocole) n'y figure pas : point à remonter n° 1, à intégrer à la spec avant l'implémentation. |
+| II. Tests d'abord | ✅ | 35 tests unitaires du domaine + 1 test des salles + 16 tests d'intégration, qui couvrent les 23 scénarios d'acceptation (US2-12 au niveau de l'API, l'analyse des formats précédant le domaine), tous les cas limites et chaque paire consécutive de l'ordre FR-007. Domaine pur testable sans réseau ni base. Ordre « tests avant code » à imposer dans `tasks.md`. |
+| III. Spec source de vérité | ✅ | Tout comportement observable vient de la spec, y compris `INVALID_REQUEST` (FR-012). Point à remonter n° 1 traité. |
 | IV. Traçabilité | ✅ | Chaque test nommé et référencé (US/FR/cas limite) ; contrat et data-model citent les FR. Commit de ce plan au format Conventional Commits. |
 | V. Exécutable partout | ✅ | `cargo test` seul ; aucune dépendance système (pas de C, pas de SQLite, pas de TLS) ; pas de port réseau dans les tests ; horloge fixée, donc résultat indépendant de la date réelle. |
 
@@ -287,7 +286,7 @@ principe II et les exigences n° 1 et 2 sans workspace ni couche supplémentaire
 | D8 | Date `YYYY-MM-DD`, heures `HH:MM`, fuseau local implicite | Formats demandés ; « date + 2 heures » rend FR-010 vrai par construction | R8 |
 | D9 | `now` en paramètre du domaine, `fn() -> NaiveDateTime` dans l'état | Scénarios horodatés reproductibles ; plus simple qu'un trait `Clock` | R9 |
 | D10 | Salles en dur (Atlas 8, Borée 4) | Aucune dépendance ni cas d'erreur de configuration ; la gestion des salles est hors périmètre | R10 |
-| D11 | `{code, message}` ; 404 / 422 / 409 / 400 | 404 ressource parente ; 422 règle métier ; 409 conflit d'état ; 400 illisible | R11 |
+| D11 | `{code, message}` ; 404 / 422 / 409 / 400 | 404 ressource parente ; 422 règle métier ; 409 conflit d'état ; 400 demande illisible (FR-012) | R11 |
 | D12 | Salle dans le chemin `/rooms/{roomName}/reservations`, pas d'id ni de `GET /rooms` | 404 cohérent ; rien d'exigé au-delà | R12 |
 | D13 | Un paquet, modules `domain` / `api` / `rooms` | Isolation du domaine sans workspace ni couches | R13 |
 | D14 | Participants non entiers → `INVALID_PARTICIPANTS` à la priorité 4 | Lettre de FR-005, ordre FR-007 préservé | data-model §3 |

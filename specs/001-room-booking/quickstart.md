@@ -113,5 +113,5 @@ Attendu : `200 OK` avec `reservations: []` et un `message`, puis `404` avec
 |---------|-------------|
 | SC-001 (refus à 100 %) | tests US2-* et cas limites du domaine ; tests de refus de l'API |
 | SC-002 (acceptation à 100 %) | tests US1-* du domaine et de l'API |
-| SC-003 (un seul motif, le prioritaire) | tests de priorité du domaine ; chaque test de refus vérifie le `code` exact |
+| SC-003 (un seul motif, le prioritaire ; demandes illisibles rejetées) | tests de priorité du domaine ; chaque test de refus vérifie le `code` exact ; tests `INVALID_REQUEST` de l'API (FR-012, US2-12) |
 | SC-004 (consultation exacte et triée) | tests US3-* du domaine et de l'API |

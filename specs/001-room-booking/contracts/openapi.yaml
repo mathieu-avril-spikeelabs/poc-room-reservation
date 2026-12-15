@@ -21,7 +21,7 @@ info:
     applicable dans l'ordre de FR-007 :
     `ROOM_NOT_FOUND` > `INVALID_SLOT` > `MISALIGNED_TIMES` > `INVALID_PARTICIPANTS` >
     `SLOT_IN_PAST` > `CAPACITY_EXCEEDED` > `SLOT_ALREADY_BOOKED`.
-    Une requête illisible (`INVALID_REQUEST`) est rejetée avant toute règle métier.
+    Une demande illisible (`INVALID_REQUEST`, FR-012) est rejetée avant tout motif de FR-007.
 servers:
   - url: http://127.0.0.1:3000
     description: Serveur local de développement
@@ -34,7 +34,7 @@ paths:
     post:
       tags: [Réservations]
       operationId: createReservation
-      summary: Réserver une salle sur un créneau (FR-002 à FR-008, FR-010, FR-011)
+      summary: Réserver une salle sur un créneau (FR-002 à FR-008, FR-010 à FR-012)
       requestBody:
         required: true
         content:
@@ -113,7 +113,7 @@ paths:
     get:
       tags: [Réservations]
       operationId: listReservations
-      summary: Consulter les réservations d'une salle pour une date (FR-009)
+      summary: Consulter les réservations d'une salle pour une date (FR-009, FR-012)
       parameters:
         - name: date
           in: query
@@ -182,7 +182,8 @@ components:
       description: |
         `INVALID_REQUEST` — la requête ne peut pas être lue : corps non JSON, champ absent ou
         de mauvais type, date inexistante ou mal formée, heure mal formée (`25:00`, `24:00`,
-        `9:00`), paramètre `date` absent. Rejetée avant toute règle métier, salle comprise.
+        `9:00`), paramètre `date` absent ou illisible (FR-012, US2-12). Rejetée avant tout motif
+        de FR-007, salle inconnue comprise ; aucune réservation n'est créée.
       content:
         application/json:
           schema:

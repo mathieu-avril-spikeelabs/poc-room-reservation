@@ -2,7 +2,7 @@
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-14
-**Updated**: 2026-12-15 (révision 2)
+**Updated**: 2026-12-15 (révision 3)
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
@@ -40,8 +40,16 @@
 4. **Tranches de 30 minutes** : la nouvelle exigence FR-011 ajoute le motif « horaires non alignés » à FR-007. Elle s'accompagne de nouveaux scénarios (US1-5 : 14:30–16:00 accepté ; US1-6 : 10:00–10:30, durée minimale, accepté ; US2-7 : 14:20–16:00 refusé ; US2-8 : 10:00–10:45 refusé), de nouveaux cas limites (début ou fin non alignés, durée minimale, fin à 00:00) et de l'attribut « aligné » dans l'entité Réservation. L'hypothèse « à la minute près » est corrigée et SC-001 et SC-002 sont mis à jour (SC-002 définit explicitement une demande valide).
 5. **Exemples vérifiés** : tous les horaires cités respectent la règle des 30 minutes, sauf les contre-exemples volontaires (14:20, 10:45). Le scénario « créneau inclus » 10:15–10:45 est remplacé par une réservation existante 10:00–12:00 et une demande 10:30–11:30. Les horaires de fin sont précisés dans le scénario de consultation US3-1.
 
+### Révision 3 (2026-12-15) : demande illisible
+
+- Ajout de **FR-012** (demande illisible rejetée avant tout motif de FR-007), du scénario
+  **US2-12** (date inexistante 2027-02-30), d'un cas limite « Demande illisible » et d'une entrée
+  dans la section Clarifications. FR-007 précise qu'il s'applique aux demandes lisibles ;
+  SC-003 couvre aussi le rejet des demandes illisibles. Pas de renumérotation : FR-012 est
+  ajoutée à la suite. Origine : point remonté par le plan (principe III).
+
 ### Vérification critique
 
-- Références croisées contrôlées : FR-001 à FR-011 et SC-001 à SC-004 sont numérotés sans trou. Plus aucune mention de l'ancien FR-010 (concurrence) ni de l'ancien SC-005.
+- Références croisées contrôlées : FR-001 à FR-012 et SC-001 à SC-004 sont numérotés sans trou. Plus aucune mention de l'ancien FR-010 (concurrence) ni de l'ancien SC-005.
 - Il n'existe pas de scénario d'acceptation dédié pour « créneau dans le passé » (FR-006) ni pour « nombre de participants invalide ». Ces règles sont couvertes uniquement par les cas limites, ce que nous jugeons suffisant à ce stade. À compléter si `/speckit-clarify` le juge utile.
 - Points pouvant encore être revus via `/speckit-clarify` : refus des réservations dans le passé (FR-006), restriction à une même journée (FR-010, avec une fin au plus tard à 23:30), absence d'horaires d'ouverture.

@@ -147,7 +147,7 @@ le dernier correctif compatible.
     (`2.5`) produit aussi `INVALID_PARTICIPANTS` (FR-005 : « n'est pas un entier strictement
     positif »). Un entier au-delà des bornes de `i64` est ramené à `i64::MAX`/`i64::MIN`, ce qui
     préserve le motif (capacité dépassée ou participants invalides). Une valeur d'un autre type
-    JSON (chaîne, `null`) rend la demande illisible (`INVALID_REQUEST`).
+    JSON (chaîne, `null`) rend la demande illisible (`INVALID_REQUEST`, FR-012).
 - **Justification** : formats demandés par le contexte technique et fidèles à la spec, qui
   raisonne en « heures et minutes » dans un fuseau unique. Une heure bien formée mais non
   alignée (`10:45`) est **lisible** : elle atteint le domaine, qui renvoie `MISALIGNED_TIMES`.
@@ -206,7 +206,7 @@ le dernier correctif compatible.
   | `SLOT_IN_PAST` | 5. créneau dans le passé | **422** | Règle métier sur le contenu de la demande (FR-006) ; réessayer la même demande échouera toujours. |
   | `CAPACITY_EXCEEDED` | 6. capacité dépassée | **422** | La capacité est une caractéristique fixe de la salle, pas un état modifiable : ce n'est pas un conflit d'état. |
   | `SLOT_ALREADY_BOOKED` | 7. créneau déjà réservé | **409** | Conflit avec l'état courant de la ressource (une réservation existante) : la demande serait acceptée dans un autre état. Sémantique exacte de 409 Conflict. |
-  | `INVALID_REQUEST` | — (hors FR-007) | **400** | La requête ne peut pas être lue : JSON invalide, champ manquant ou de mauvais type, date ou heure mal formée, paramètre `date` absent. |
+  | `INVALID_REQUEST` | demande illisible (FR-012, avant FR-007) | **400** | La requête ne peut pas être lue : JSON invalide, champ manquant ou de mauvais type, date ou heure mal formée, paramètre `date` absent. |
 
 - **Justification** : 422 (« Unprocessable Content », RFC 9110 §15.5.21) distingue une demande
   comprise mais refusée par une règle métier d'une demande illisible (400). 409 est réservé au
@@ -214,10 +214,9 @@ le dernier correctif compatible.
   catégorie et du `code` pour le motif précis.
 - **`INVALID_REQUEST` et FR-007** : FR-007 ordonne les motifs de refus d'une demande **lisible**.
   Une requête illisible n'est pas une demande de réservation au sens de la spec : elle est
-  rejetée avant toute évaluation métier, y compris avant la vérification de la salle. Ce choix
-  relève du protocole et non d'une règle métier. Comme c'est un comportement observable, il est
-  signalé dans le plan (section « Points à remonter dans la spec ») pour une mise à jour de la
-  spec via `/speckit-clarify` (principe III).
+  rejetée avant toute évaluation métier, y compris avant la vérification de la salle. Ce
+  comportement observable est désormais exigé par la spec (**FR-012**, scénario US2-12, cas
+  limite « Demande illisible ») ; le contrat se contente de le représenter (principe III).
 - **Alternatives envisagées** : tout en 400. Rejeté : le client ne distinguerait plus une erreur
   de format d'un refus métier. Tout en 422 y compris le chevauchement : rejeté, car 409 exprime
   mieux le conflit d'état. `application/problem+json` (RFC 9457) : rejeté, car le contrat

@@ -124,7 +124,11 @@ Si toutes les règles passent : `Ok(Reservation { … })`, avec `participants` c
 
 ---
 
-## 3. Analyse à la frontière (couche API, avant le domaine)
+## 3. Analyse à la frontière (couche API, avant le domaine) — FR-012
+
+Une demande illisible est rejetée ici, avant le domaine et donc avant tout motif de FR-007
+(salle inconnue comprise) ; rien n'est enregistré. Il en va de même du paramètre `date` de la
+consultation.
 
 | Entrée JSON | Résultat de l'analyse |
 |-------------|-----------------------|
