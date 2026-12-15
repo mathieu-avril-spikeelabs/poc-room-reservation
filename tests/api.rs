@@ -81,3 +81,57 @@ async fn get(app: &Router, uri: &str) -> (StatusCode, Value) {
         .expect("requête GET");
     lire(app, requete).await
 }
+
+// ---------------------------------------------------------------------------
+// User Story 1 : réserver une salle sur un créneau libre
+// ---------------------------------------------------------------------------
+
+/// US1-1, FR-008 : 201 et corps reprenant les cinq champs aux formats du contrat.
+#[tokio::test]
+async fn post_reservation_acceptee_201() {
+    let app = app(horloge_defaut);
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Atlas/reservations",
+        r#"{"date":"2027-01-15","start":"10:00","end":"11:00","participants":5}"#,
+    )
+    .await;
+    assert_eq!(statut, StatusCode::CREATED);
+    assert_eq!(
+        corps,
+        serde_json::json!({
+            "room": "Atlas",
+            "date": "2027-01-15",
+            "start": "10:00",
+            "end": "11:00",
+            "participants": 5
+        })
+    );
+}
+
+/// US1-7, FR-006, exigence de conception n° 2 : horloge injectée, créneau en cours accepté.
+#[tokio::test]
+async fn post_creneau_en_cours_horloge_injectee() {
+    let app = app(horloge_10h12);
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Atlas/reservations",
+        r#"{"date":"2027-01-15","start":"10:00","end":"10:30","participants":5}"#,
+    )
+    .await;
+    assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+}
+
+/// FR-001, US1-4 : nom de salle accentué encodé dans le chemin, puis décodé.
+#[tokio::test]
+async fn post_salle_accentuee_encodee() {
+    let app = app(horloge_defaut);
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Bor%C3%A9e/reservations",
+        r#"{"date":"2027-01-15","start":"10:00","end":"11:00","participants":3}"#,
+    )
+    .await;
+    assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+    assert_eq!(corps["room"], "Borée");
+}
