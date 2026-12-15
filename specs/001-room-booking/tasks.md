@@ -191,7 +191,7 @@ la règle précédente ; data-model.md §2 fait foi.
 - [x] T058 [US2] Dans le gestionnaire POST de `src/api.rs`, recevoir le corps comme `Result<Json<BookingRequestDto>, JsonRejection>` et transformer tout rejet (JSON invalide, champ absent, mauvais type comme `"abc"`) en `INVALID_REQUEST` — FR-012, research.md R2
 - [x] T059 [US2] Dans le gestionnaire POST de `src/api.rs`, transformer un échec de `parse_date` / `parse_time` en `INVALID_REQUEST`, **avant** tout appel au domaine (une salle inconnue avec une date illisible donne donc `400`) ; lancer `cargo test` et constater que `post_requete_illisible_400` passe — FR-012, US2-12, CL demande illisible
 - [x] T060 [US2] Compléter dans `src/api.rs` la conversion de `BookingRequestDto.participants` vers `data-model.md` `BookingRequest.participants` selon data-model §3 et research.md R8 : entier → `i64` ; entier au-delà de `i64::MAX` → `i64::MAX` ; nombre à valeur entière hors bornes → saturé ; nombre non entier (`2.5`) → `0`, pour que le domaine renvoie `InvalidParticipants` à la priorité 4 ; lancer `cargo test` et constater que `post_participants_invalides_422` passe — FR-005, FR-007, FR-012, plan.md D14
-- [ ] T061 [US2] Vert : lancer `cargo test` et constater que tous les tests de US1 et US2 passent (31 du domaine, 1 des salles, 11 d'API) — US1, US2, principe II
+- [x] T061 [US2] Vert : lancer `cargo test` et constater que tous les tests de US1 et US2 passent (31 du domaine, 1 des salles, 11 d'API) — US1, US2, principe II
 
 **Point de contrôle** : US1 et US2 fonctionnent ; chaque refus renvoie un seul motif, le
 prioritaire ; aucune demande refusée ou illisible n'est enregistrée.
