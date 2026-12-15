@@ -318,8 +318,9 @@ async fn post_requete_illisible_400() {
             r#"{"date":"2027-02-30","start":"10:00","end":"11:00","participants":5}"#,
         ),
     ];
+    // Un seul routeur pour tous les cas : le GET final constate qu'aucun n'a rien enregistré.
+    let app = app(horloge_defaut);
     for (chemin, corps_requete) in cas {
-        let app = app(horloge_defaut);
         let (statut, corps) = post_json(&app, chemin, corps_requete).await;
         assert_eq!(
             statut,
@@ -336,6 +337,14 @@ async fn post_requete_illisible_400() {
             "message vide pour : {corps_requete}"
         );
     }
+
+    let (statut, corps) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+    assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+    assert_eq!(
+        corps["reservations"],
+        serde_json::json!([]),
+        "une demande illisible a été enregistrée : {corps}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -402,4 +411,41 @@ async fn get_salle_inconnue_404() {
     let app = app(horloge_defaut);
     let (statut, corps) = get(&app, "/rooms/Zephyr/reservations?date=2027-01-15").await;
     assert_erreur(statut, &corps, StatusCode::NOT_FOUND, "ROOM_NOT_FOUND");
+}
+
+/// FR-012, cas limite demande illisible (consultation) : `date` absente ou illisible →
+/// 400 INVALID_REQUEST.
+#[tokio::test]
+async fn get_date_absente_ou_invalide_400() {
+    let app = app(horloge_defaut);
+    for uri in [
+        "/rooms/Atlas/reservations",
+        "/rooms/Atlas/reservations?date=2027-13-01",
+    ] {
+        let (statut, corps) = get(&app, uri).await;
+        assert_erreur(statut, &corps, StatusCode::BAD_REQUEST, "INVALID_REQUEST");
+    }
+}
+
+/// FR-007, US2-1, SC-001 : une demande refusée n'enregistre rien.
+#[tokio::test]
+async fn post_refus_n_enregistre_rien() {
+    let app = app(horloge_defaut);
+    reserver_atlas(&app, "2027-01-15", "10:00", "11:00", 4).await;
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Atlas/reservations",
+        r#"{"date":"2027-01-15","start":"10:30","end":"11:30","participants":5}"#,
+    )
+    .await;
+    assert_erreur(statut, &corps, StatusCode::CONFLICT, "SLOT_ALREADY_BOOKED");
+
+    let (statut, corps) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+    assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+    let liste = corps["reservations"]
+        .as_array()
+        .expect("tableau de réservations");
+    assert_eq!(liste.len(), 1, "corps : {corps}");
+    assert_eq!(liste[0]["start"], "10:00");
+    assert_eq!(liste[0]["end"], "11:00");
 }
