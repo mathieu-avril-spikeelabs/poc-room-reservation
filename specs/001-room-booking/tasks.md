@@ -112,10 +112,10 @@ reprenant les cinq champs.
 
 ### Tests de la User Story 1 (écrits AVANT l'implémentation) ⚠️
 
-- [ ] T019 [P] [US1] Écrire `us1_1_creneau_libre_accepte` (Atlas 10:00–11:00, 5 pers. → `Ok` avec champs repris à l'identique) et `us1_2_capacite_inclusive` (8 pers. → `Ok`) dans `src/domain/tests.rs` — US1-1, US1-2, FR-002, FR-004, FR-008, CL participants = capacité
-- [ ] T020 [US1] Écrire `us1_3_creneaux_adjacents` (existant 10:00–11:00 ; 11:00–12:00 → `Ok`) et `us1_4_autre_salle_meme_creneau` (existant Atlas 10:00–11:00 ; Borée 10:00–11:00, 3 pers. → `Ok`) dans `src/domain/tests.rs` — US1-3, US1-4, FR-003, CL créneaux adjacents
-- [ ] T021 [US1] Écrire `us1_5_horaires_alignes_14h30_16h00` (→ `Ok`) et `us1_6_duree_minimale_30_min` (10:00–10:30 → `Ok`) dans `src/domain/tests.rs` — US1-5, US1-6, FR-011, CL durée de 30 minutes
-- [ ] T022 [US1] Écrire `us1_7_creneau_en_cours_accepte` (now 2027-01-15 10:12 ; 10:00–10:30 → `Ok`) et `cl_dernier_creneau_23h30` (23:00–23:30 → `Ok`) dans `src/domain/tests.rs` — US1-7, FR-006, FR-010, CL créneau en cours, CL dernier créneau
+- [x] T019 [P] [US1] Écrire `us1_1_creneau_libre_accepte` (Atlas 10:00–11:00, 5 pers. → `Ok` avec champs repris à l'identique) et `us1_2_capacite_inclusive` (8 pers. → `Ok`) dans `src/domain/tests.rs` — US1-1, US1-2, FR-002, FR-004, FR-008, CL participants = capacité
+- [x] T020 [US1] Écrire `us1_3_creneaux_adjacents` (existant 10:00–11:00 ; 11:00–12:00 → `Ok`) et `us1_4_autre_salle_meme_creneau` (existant Atlas 10:00–11:00 ; Borée 10:00–11:00, 3 pers. → `Ok`) dans `src/domain/tests.rs` — US1-3, US1-4, FR-003, CL créneaux adjacents
+- [x] T021 [US1] Écrire `us1_5_horaires_alignes_14h30_16h00` (→ `Ok`) et `us1_6_duree_minimale_30_min` (10:00–10:30 → `Ok`) dans `src/domain/tests.rs` — US1-5, US1-6, FR-011, CL durée de 30 minutes
+- [x] T022 [US1] Écrire `us1_7_creneau_en_cours_accepte` (now 2027-01-15 10:12 ; 10:00–10:30 → `Ok`) et `cl_dernier_creneau_23h30` (23:00–23:30 → `Ok`) dans `src/domain/tests.rs` — US1-7, FR-006, FR-010, CL créneau en cours, CL dernier créneau
 - [ ] T023 [P] [US1] Écrire `post_reservation_acceptee_201` dans `tests/api.rs` : `201`, corps `{room, date, start, end, participants}` aux formats `YYYY-MM-DD` / `HH:MM` (schéma `Reservation` du contrat) — US1-1, FR-008
 - [ ] T024 [US1] Écrire `post_creneau_en_cours_horloge_injectee` (horloge 2027-01-15 10:12 ; 10:00–10:30 → `201`) et `post_salle_accentuee_encodee` (`/rooms/Bor%C3%A9e/reservations` → `201`, `room` = `Borée`) dans `tests/api.rs` — US1-7, US1-4, FR-001, FR-006, exigence de conception n° 2
 - [ ] T025 [US1] Rouge : lancer `cargo test` et constater l'échec des 8 tests du domaine de T019–T022 (panique `not yet implemented`) et des 3 tests d'API de T023–T024 (`404` au lieu de `201`, aucune route) ; `salles_predefinies_valides` reste vert — principe II
