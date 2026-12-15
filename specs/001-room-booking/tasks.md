@@ -56,11 +56,11 @@ phase. Un test qui passe alors qu'il devait échouer doit être revu avant d'éc
 
 **Objectif** : paquet Cargo compilable, structure des fichiers et commande unique documentée.
 
-- [ ] T001 Créer `Cargo.toml` à la racine : paquet `poc-room-reservation`, `edition = "2024"`, `rust-version = "1.85"` ; dépendances exactement celles de research.md R2 à R5 (`axum` 0.8 sans features par défaut avec `http1`, `json`, `query`, `tokio` ; `tokio` 1 avec `macros`, `rt-multi-thread`, `net` ; `serde` 1 avec `derive` ; `serde_json` 1 ; `chrono` 0.4 sans features par défaut avec `std`, `clock`) et `[dev-dependencies]` `tower` 0.5 avec `util` (R6) — plan.md D1 à D6, principe I
-- [ ] T002 [P] Créer `.gitignore` à la racine avec l'entrée `/target` (principe V)
-- [ ] T003 Créer la structure du code : `src/lib.rs` déclarant `pub mod domain; pub mod api; pub mod rooms;`, fichiers vides `src/domain.rs`, `src/api.rs`, `src/rooms.rs`, et `src/main.rs` réduit à `fn main() {}` — plan.md « Source Code », research.md R13
-- [ ] T004 [P] Créer `README.md` (en français) : objet du POC, prérequis (Rust stable ≥ 1.85, aucune dépendance système ni service externe), **commande unique `cargo test`** pour installer et tester, lien vers `specs/001-room-booking/quickstart.md` — principe V
-- [ ] T005 Lancer `cargo build` puis `cargo test` : la compilation réussit, 0 test exécuté ; versionner le `Cargo.lock` généré (paquet avec binaire) — principe V
+- [x] T001 Créer `Cargo.toml` à la racine : paquet `poc-room-reservation`, `edition = "2024"`, `rust-version = "1.85"` ; dépendances exactement celles de research.md R2 à R5 (`axum` 0.8 sans features par défaut avec `http1`, `json`, `query`, `tokio` ; `tokio` 1 avec `macros`, `rt-multi-thread`, `net` ; `serde` 1 avec `derive` ; `serde_json` 1 ; `chrono` 0.4 sans features par défaut avec `std`, `clock`) et `[dev-dependencies]` `tower` 0.5 avec `util` (R6) — plan.md D1 à D6, principe I
+- [x] T002 [P] Créer `.gitignore` à la racine avec l'entrée `/target` (principe V)
+- [x] T003 Créer la structure du code : `src/lib.rs` déclarant `pub mod domain; pub mod api; pub mod rooms;`, fichiers vides `src/domain.rs`, `src/api.rs`, `src/rooms.rs`, et `src/main.rs` réduit à `fn main() {}` — plan.md « Source Code », research.md R13
+- [x] T004 [P] Créer `README.md` (en français) : objet du POC, prérequis (Rust stable ≥ 1.85, aucune dépendance système ni service externe), **commande unique `cargo test`** pour installer et tester, lien vers `specs/001-room-booking/quickstart.md` — principe V
+- [x] T005 Lancer `cargo build` puis `cargo test` : la compilation réussit, 0 test exécuté ; versionner le `Cargo.lock` généré (paquet avec binaire) — principe V
 
 **Point de contrôle** : `cargo test` passe sur un dépôt neuf sans configuration manuelle.
 
