@@ -87,8 +87,16 @@ pub fn validate_booking(
     existing: &[Reservation],
     now: NaiveDateTime,
 ) -> Result<Reservation, Refusal> {
-    let _ = (request, rooms, existing, now);
-    todo!()
+    let _ = (rooms, existing, now);
+    Ok(Reservation {
+        room: request.room.clone(),
+        date: request.date,
+        start: request.start,
+        end: request.end,
+        // Provisoire : les règles 4 (participants ≥ 1) et 6 (capacité), ajoutées avec US2,
+        // rendront cette conversion infaillible.
+        participants: u32::try_from(request.participants).unwrap_or_default(),
+    })
 }
 
 /// Réservations d'une salle à une date, triées par heure de début (FR-009, data-model.md §2).
