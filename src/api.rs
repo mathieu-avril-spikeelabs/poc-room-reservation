@@ -13,7 +13,10 @@ use std::sync::{Arc, Mutex};
 
 use axum::{
     Json, Router,
-    extract::{Path, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::post,
@@ -21,7 +24,9 @@ use axum::{
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{BookingRequest, Refusal, Reservation, Room, validate_booking};
+use crate::domain::{
+    BookingRequest, Refusal, Reservation, Room, reservations_for_day, validate_booking,
+};
 
 /// État partagé de l'application (research.md R7, R9).
 pub struct AppState {
@@ -37,7 +42,10 @@ pub struct AppState {
 /// donc les mêmes réservations.
 pub fn router(state: AppState) -> Router {
     Router::new()
-        .route("/rooms/{room_name}/reservations", post(create_reservation))
+        .route(
+            "/rooms/{room_name}/reservations",
+            post(create_reservation).get(list_reservations),
+        )
         .with_state(Arc::new(state))
 }
 
@@ -71,6 +79,43 @@ async fn create_reservation(
             (StatusCode::CREATED, Json(dto)).into_response()
         }
         // Refus : rien n'est enregistré, le motif prioritaire est renvoyé (FR-007).
+        Err(refusal) => ApiError::from(refusal).into_response(),
+    }
+}
+
+/// `GET /rooms/{roomName}/reservations?date=YYYY-MM-DD` (FR-009, FR-012).
+async fn list_reservations(
+    State(state): State<Arc<AppState>>,
+    Path(room): Path<String>,
+    query: Result<Query<DayQuery>, QueryRejection>,
+) -> Response {
+    // Date absente ou illisible : 400 avant la recherche de la salle (FR-012 avant FR-007).
+    let Some(date) = query
+        .ok()
+        .and_then(|Query(q)| q.date)
+        .and_then(|d| parse_date(&d))
+    else {
+        return ApiError::invalid_request(
+            "Requête invalide : le paramètre « date » est obligatoire et doit être une date \
+             réelle au format AAAA-MM-JJ.",
+        )
+        .into_response();
+    };
+    let reservations = state.reservations.lock().expect("verrou des réservations");
+    match reservations_for_day(&state.rooms, &reservations, &room, date) {
+        Ok(day) => {
+            let date = date.format("%Y-%m-%d").to_string();
+            let message = day
+                .is_empty()
+                .then(|| format!("Aucune réservation pour la salle {room} le {date}."));
+            let dto = DayReservationsDto {
+                room,
+                date,
+                reservations: day.iter().map(ReservationDto::from).collect(),
+                message,
+            };
+            (StatusCode::OK, Json(dto)).into_response()
+        }
         Err(refusal) => ApiError::from(refusal).into_response(),
     }
 }
