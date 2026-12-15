@@ -1,0 +1,157 @@
+//! Couche HTTP mince (axum) au-dessus du domaine pur (plan.md « Architecture »).
+//!
+//! Ordre de traitement d'une requête :
+//!
+//! 1. **analyse** des formats (FR-012) : toute demande illisible (JSON invalide, champ
+//!    manquant ou de mauvais type, date ou heure mal formée) est rejetée en
+//!    `400 INVALID_REQUEST`, avant tout appel au domaine ;
+//! 2. **domaine** (FR-007) : la demande lisible est confiée à la fonction de décision, dont le
+//!    motif de refus éventuel est traduit en statut, code stable et message français
+//!    (research.md R11).
+
+use std::sync::{Arc, Mutex};
+
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::post,
+};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+use serde::{Deserialize, Serialize};
+
+use crate::domain::{BookingRequest, Reservation, Room, validate_booking};
+
+/// État partagé de l'application (research.md R7, R9).
+pub struct AppState {
+    /// Salles fournies au démarrage (FR-001).
+    pub rooms: Vec<Room>,
+    /// Stockage en mémoire, perdu à l'arrêt (research.md R7).
+    pub reservations: Mutex<Vec<Reservation>>,
+    /// Horloge injectée : lue une fois par requête de réservation (research.md R9).
+    pub now: fn() -> NaiveDateTime,
+}
+
+/// Construit le routeur ; l'état est placé dans un `Arc`, les clones du routeur partagent
+/// donc les mêmes réservations.
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/rooms/{room_name}/reservations", post(create_reservation))
+        .with_state(Arc::new(state))
+}
+
+/// `POST /rooms/{roomName}/reservations` (FR-002, FR-008, data-model.md §4).
+async fn create_reservation(
+    State(state): State<Arc<AppState>>,
+    Path(room): Path<String>,
+    Json(dto): Json<BookingRequestDto>,
+) -> Response {
+    // Provisoire : une demande illisible ou refusée donne 400 sans corps (remplacé avec US2).
+    let Some(request) = dto.into_request(room) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let now = (state.now)();
+    let mut reservations = state.reservations.lock().expect("verrou des réservations");
+    match validate_booking(&request, &state.rooms, &reservations, now) {
+        Ok(reservation) => {
+            // Enregistrement sous le même verrou que la lecture des réservations existantes.
+            let dto = ReservationDto::from(&reservation);
+            reservations.push(reservation);
+            (StatusCode::CREATED, Json(dto)).into_response()
+        }
+        Err(_) => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
+/// Corps d'une demande de réservation (schéma `BookingRequest` du contrat).
+#[derive(Debug, Deserialize)]
+pub struct BookingRequestDto {
+    pub date: String,
+    pub start: String,
+    pub end: String,
+    pub participants: serde_json::Number,
+}
+
+impl BookingRequestDto {
+    /// Analyse les formats (data-model.md §3) ; `None` si un champ est illisible.
+    fn into_request(self, room: String) -> Option<BookingRequest> {
+        Some(BookingRequest {
+            room,
+            date: parse_date(&self.date)?,
+            start: parse_time(&self.start)?,
+            end: parse_time(&self.end)?,
+            // Provisoire : conversion complétée avec US2 (T060).
+            participants: self.participants.as_i64()?,
+        })
+    }
+}
+
+/// Réservation renvoyée au client (schéma `Reservation` du contrat).
+#[derive(Debug, Serialize)]
+pub struct ReservationDto {
+    pub room: String,
+    /// `YYYY-MM-DD`.
+    pub date: String,
+    /// `HH:MM`.
+    pub start: String,
+    /// `HH:MM`.
+    pub end: String,
+    pub participants: u32,
+}
+
+impl From<&Reservation> for ReservationDto {
+    fn from(r: &Reservation) -> Self {
+        Self {
+            room: r.room.clone(),
+            date: r.date.format("%Y-%m-%d").to_string(),
+            start: r.start.format("%H:%M").to_string(),
+            end: r.end.format("%H:%M").to_string(),
+            participants: r.participants,
+        }
+    }
+}
+
+/// Vrai si `s` a exactement la forme `pattern`, où `9` désigne un chiffre ASCII et tout autre
+/// caractère doit apparaître tel quel.
+fn has_shape(s: &str, pattern: &str) -> bool {
+    s.len() == pattern.len()
+        && s.bytes().zip(pattern.bytes()).all(|(c, p)| match p {
+            b'9' => c.is_ascii_digit(),
+            _ => c == p,
+        })
+}
+
+/// Date `YYYY-MM-DD` d'un jour réel (research.md R8) ; `None` sinon (`2027-02-30`, `15/01/2027`).
+pub fn parse_date(s: &str) -> Option<NaiveDate> {
+    if !has_shape(s, "9999-99-99") {
+        return None;
+    }
+    NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()
+}
+
+/// Heure `HH:MM` de `00:00` à `23:59` (research.md R8) ; `None` sinon (`25:00`, `24:00`,
+/// `9:00`, `10:00:00`). Une heure non alignée comme `10:45` reste lisible.
+pub fn parse_time(s: &str) -> Option<NaiveTime> {
+    if !has_shape(s, "99:99") {
+        return None;
+    }
+    NaiveTime::parse_from_str(s, "%H:%M").ok()
+}
+
+/// Erreur renvoyée au client : corps JSON `{"code", "message"}` (schéma `Error` du contrat).
+#[derive(Debug)]
+pub struct ApiError {
+    pub status: StatusCode,
+    /// Code stable destiné aux machines (research.md R11).
+    pub code: &'static str,
+    /// Explication en français destinée à l'humain.
+    pub message: String,
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let body = serde_json::json!({ "code": self.code, "message": self.message });
+        (self.status, Json(body)).into_response()
+    }
+}
