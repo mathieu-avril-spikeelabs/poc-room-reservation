@@ -87,7 +87,7 @@ pub fn validate_booking(
     existing: &[Reservation],
     now: NaiveDateTime,
 ) -> Result<Reservation, Refusal> {
-    let _ = (existing, now);
+    let _ = existing;
 
     // 1. Salle connue (comparaison exacte, sensible à la casse).
     let Some(_room) = rooms.iter().find(|r| r.name == request.room) else {
@@ -108,6 +108,11 @@ pub fn validate_booking(
     // 4. Participants strictement positifs (FR-005).
     if request.participants < 1 {
         return Err(Refusal::InvalidParticipants);
+    }
+
+    // 5. Créneau non terminé au moment de la demande ; un créneau en cours est accepté (FR-006).
+    if request.date.and_time(request.end) <= now {
+        return Err(Refusal::SlotInPast);
     }
 
     Ok(Reservation {
