@@ -141,3 +141,203 @@ async fn post_salle_accentuee_encodee() {
     assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
     assert_eq!(corps["room"], "Borée");
 }
+
+// ---------------------------------------------------------------------------
+// User Story 2 : refus des réservations invalides
+// ---------------------------------------------------------------------------
+
+/// Vérifie une réponse d'erreur : statut, `code` exact et `message` non vide.
+fn assert_erreur(statut: StatusCode, corps: &Value, statut_attendu: StatusCode, code: &str) {
+    assert_eq!(statut, statut_attendu, "corps : {corps}");
+    assert_eq!(corps["code"], code, "corps : {corps}");
+    let message = corps["message"].as_str().unwrap_or_default();
+    assert!(!message.trim().is_empty(), "message vide : {corps}");
+}
+
+/// US2-6, FR-005, research.md R11 : salle inconnue → 404 ROOM_NOT_FOUND.
+#[tokio::test]
+async fn post_salle_inconnue_404() {
+    let app = app(horloge_defaut);
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Z%C3%A9phyr/reservations",
+        r#"{"date":"2027-01-15","start":"10:00","end":"11:00","participants":5}"#,
+    )
+    .await;
+    assert_erreur(statut, &corps, StatusCode::NOT_FOUND, "ROOM_NOT_FOUND");
+}
+
+/// US2-5, FR-005, research.md R11 : fin avant début → 422 INVALID_SLOT.
+#[tokio::test]
+async fn post_creneau_invalide_422() {
+    let app = app(horloge_defaut);
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Atlas/reservations",
+        r#"{"date":"2027-01-15","start":"11:00","end":"10:00","participants":5}"#,
+    )
+    .await;
+    assert_erreur(
+        statut,
+        &corps,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "INVALID_SLOT",
+    );
+}
+
+/// US2-7, FR-011, FR-012 : heure lisible mais non alignée → 422 MISALIGNED_TIMES.
+#[tokio::test]
+async fn post_horaires_non_alignes_422() {
+    let app = app(horloge_defaut);
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Atlas/reservations",
+        r#"{"date":"2027-01-15","start":"14:20","end":"16:00","participants":5}"#,
+    )
+    .await;
+    assert_erreur(
+        statut,
+        &corps,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "MISALIGNED_TIMES",
+    );
+}
+
+/// FR-005, FR-012, cas limite : `0` et `2.5` restent lisibles → 422 INVALID_PARTICIPANTS.
+#[tokio::test]
+async fn post_participants_invalides_422() {
+    for participants in ["0", "2.5"] {
+        let app = app(horloge_defaut);
+        let corps_requete = format!(
+            r#"{{"date":"2027-01-15","start":"10:00","end":"11:00","participants":{participants}}}"#
+        );
+        let (statut, corps) = post_json(&app, "/rooms/Atlas/reservations", &corps_requete).await;
+        assert_erreur(
+            statut,
+            &corps,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_PARTICIPANTS",
+        );
+    }
+}
+
+/// US2-10, FR-006 : horloge injectée à 10:12, créneau 09:00–10:00 → 422 SLOT_IN_PAST.
+#[tokio::test]
+async fn post_creneau_passe_horloge_injectee() {
+    let app = app(horloge_10h12);
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Atlas/reservations",
+        r#"{"date":"2027-01-15","start":"09:00","end":"10:00","participants":5}"#,
+    )
+    .await;
+    assert_erreur(
+        statut,
+        &corps,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "SLOT_IN_PAST",
+    );
+}
+
+/// US2-4, FR-004 : 9 participants pour Atlas → 422 CAPACITY_EXCEEDED, message citant « 8 ».
+#[tokio::test]
+async fn post_capacite_depassee_422() {
+    let app = app(horloge_defaut);
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Atlas/reservations",
+        r#"{"date":"2027-01-15","start":"10:00","end":"11:00","participants":9}"#,
+    )
+    .await;
+    assert_erreur(
+        statut,
+        &corps,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "CAPACITY_EXCEEDED",
+    );
+    let message = corps["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains('8'),
+        "message sans la capacité : {message}"
+    );
+}
+
+/// US2-1, FR-003 : chevauchement avec une réservation créée sur le même routeur → 409.
+#[tokio::test]
+async fn post_chevauchement_409() {
+    let app = app(horloge_defaut);
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Atlas/reservations",
+        r#"{"date":"2027-01-15","start":"10:00","end":"11:00","participants":4}"#,
+    )
+    .await;
+    assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+
+    let (statut, corps) = post_json(
+        &app,
+        "/rooms/Atlas/reservations",
+        r#"{"date":"2027-01-15","start":"10:30","end":"11:30","participants":5}"#,
+    )
+    .await;
+    assert_erreur(statut, &corps, StatusCode::CONFLICT, "SLOT_ALREADY_BOOKED");
+}
+
+/// US2-12, FR-012, SC-003, cas limite : toute demande illisible → 400 INVALID_REQUEST, y
+/// compris avec une salle inconnue (FR-012 avant FR-007).
+#[tokio::test]
+async fn post_requete_illisible_400() {
+    let cas = [
+        ("/rooms/Atlas/reservations", "ceci n'est pas du JSON"),
+        (
+            "/rooms/Atlas/reservations",
+            r#"{"date":"2027-02-30","start":"10:00","end":"11:00","participants":5}"#,
+        ),
+        (
+            "/rooms/Atlas/reservations",
+            r#"{"date":"15/01/2027","start":"10:00","end":"11:00","participants":5}"#,
+        ),
+        (
+            "/rooms/Atlas/reservations",
+            r#"{"date":"2027-01-15","start":"25:00","end":"11:00","participants":5}"#,
+        ),
+        (
+            "/rooms/Atlas/reservations",
+            r#"{"date":"2027-01-15","start":"24:00","end":"11:00","participants":5}"#,
+        ),
+        (
+            "/rooms/Atlas/reservations",
+            r#"{"date":"2027-01-15","start":"9:00","end":"11:00","participants":5}"#,
+        ),
+        (
+            "/rooms/Atlas/reservations",
+            r#"{"date":"2027-01-15","start":"10:00","end":"11:00","participants":"abc"}"#,
+        ),
+        (
+            "/rooms/Atlas/reservations",
+            r#"{"date":"2027-01-15","start":"10:00","participants":5}"#,
+        ),
+        (
+            "/rooms/Z%C3%A9phyr/reservations",
+            r#"{"date":"2027-02-30","start":"10:00","end":"11:00","participants":5}"#,
+        ),
+    ];
+    for (chemin, corps_requete) in cas {
+        let app = app(horloge_defaut);
+        let (statut, corps) = post_json(&app, chemin, corps_requete).await;
+        assert_eq!(
+            statut,
+            StatusCode::BAD_REQUEST,
+            "demande : {chemin} {corps_requete}"
+        );
+        assert_eq!(
+            corps["code"], "INVALID_REQUEST",
+            "demande : {chemin} {corps_requete}, corps : {corps}"
+        );
+        let message = corps["message"].as_str().unwrap_or_default();
+        assert!(
+            !message.trim().is_empty(),
+            "message vide pour : {corps_requete}"
+        );
+    }
+}
