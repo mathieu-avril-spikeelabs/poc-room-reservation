@@ -90,7 +90,7 @@ pub fn validate_booking(
     let _ = existing;
 
     // 1. Salle connue (comparaison exacte, sensible à la casse).
-    let Some(_room) = rooms.iter().find(|r| r.name == request.room) else {
+    let Some(room) = rooms.iter().find(|r| r.name == request.room) else {
         return Err(Refusal::RoomNotFound(request.room.clone()));
     };
 
@@ -115,14 +115,23 @@ pub fn validate_booking(
         return Err(Refusal::SlotInPast);
     }
 
+    // 6. Capacité de la salle, limite inclusive (FR-004). Après la règle 4, `participants`
+    // est compris entre 1 et la capacité : la conversion en `u32` ne peut plus échouer.
+    let participants = match u32::try_from(request.participants) {
+        Ok(n) if n <= room.capacity => n,
+        _ => {
+            return Err(Refusal::CapacityExceeded {
+                capacity: room.capacity,
+            });
+        }
+    };
+
     Ok(Reservation {
         room: request.room.clone(),
         date: request.date,
         start: request.start,
         end: request.end,
-        // Provisoire : les règles 4 (participants ≥ 1) et 6 (capacité), ajoutées avec US2,
-        // rendront cette conversion infaillible.
-        participants: u32::try_from(request.participants).unwrap_or_default(),
+        participants,
     })
 }
 
