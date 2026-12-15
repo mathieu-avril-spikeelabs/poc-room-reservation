@@ -28,7 +28,11 @@ mod tests {
         let mut noms: Vec<&str> = salles.iter().map(|s| s.name.as_str()).collect();
         noms.sort_unstable();
         noms.dedup();
-        assert_eq!(noms.len(), salles.len(), "les noms de salles doivent être uniques");
+        assert_eq!(
+            noms.len(),
+            salles.len(),
+            "les noms de salles doivent être uniques"
+        );
 
         assert!(
             salles.iter().all(|s| s.capacity > 0),
@@ -36,6 +40,10 @@ mod tests {
         );
 
         let atlas = salles.iter().find(|s| s.name == "Atlas");
-        assert_eq!(atlas.map(|s| s.capacity), Some(8), "Atlas doit avoir une capacité de 8");
+        assert_eq!(
+            atlas.map(|s| s.capacity),
+            Some(8),
+            "Atlas doit avoir une capacité de 8"
+        );
     }
 }

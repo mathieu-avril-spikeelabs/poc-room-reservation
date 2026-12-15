@@ -54,7 +54,11 @@ fn horloge_10h12() -> NaiveDateTime {
 
 /// Lit la réponse : statut et corps JSON (corps vide → `Value::Null`).
 async fn lire(app: &Router, requete: Request<Body>) -> (StatusCode, Value) {
-    let reponse = app.clone().oneshot(requete).await.expect("appel du routeur");
+    let reponse = app
+        .clone()
+        .oneshot(requete)
+        .await
+        .expect("appel du routeur");
     let statut = reponse.status();
     let octets = to_bytes(reponse.into_body(), usize::MAX)
         .await
@@ -75,10 +79,12 @@ async fn post_json(app: &Router, chemin: &str, corps: &str) -> (StatusCode, Valu
     lire(app, requete).await
 }
 
+#[expect(
+    dead_code,
+    reason = "utilisé par les tests de consultation de US3 (T064 et suivantes)"
+)]
 async fn get(app: &Router, uri: &str) -> (StatusCode, Value) {
-    let requete = Request::get(uri)
-        .body(Body::empty())
-        .expect("requête GET");
+    let requete = Request::get(uri).body(Body::empty()).expect("requête GET");
     lire(app, requete).await
 }
 
