@@ -106,13 +106,30 @@ impl BookingRequestDto {
             })?,
             start: time("start", &self.start)?,
             end: time("end", &self.end)?,
-            // Provisoire : conversion complétée avec US2 (T060).
-            participants: self.participants.as_i64().ok_or_else(|| {
-                ApiError::invalid_request(
-                    "Requête invalide : le champ « participants » doit être un nombre entier.",
-                )
-            })?,
+            participants: participants_to_i64(&self.participants),
         })
+    }
+}
+
+/// Convertit le nombre JSON de participants (data-model.md §3, research.md R8) : tout nombre
+/// est lisible, la validité est décidée par le domaine.
+///
+/// - entier représentable → `i64` ;
+/// - entier au-delà de `i64::MAX` → `i64::MAX` (capacité dépassée) ;
+/// - nombre à valeur entière hors bornes (`1e30`, `-1e30`) → saturé à `i64::MAX` / `i64::MIN` ;
+/// - nombre non entier (`2.5`) → `0`, que le domaine refuse en `InvalidParticipants` à la
+///   priorité 4, après les règles 1 à 3 (FR-007).
+fn participants_to_i64(n: &serde_json::Number) -> i64 {
+    if let Some(i) = n.as_i64() {
+        return i;
+    }
+    if n.as_u64().is_some() {
+        return i64::MAX;
+    }
+    match n.as_f64() {
+        // Conversion `as` saturante : hors bornes, la valeur est ramenée à `i64::MIN..=i64::MAX`.
+        Some(f) if f.fract() == 0.0 => f as i64,
+        _ => 0,
     }
 }
 
