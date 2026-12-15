@@ -12,9 +12,9 @@
 
 ### User Story 1 - Réserver une salle sur un créneau libre (Priority: P1)
 
-Un utilisateur choisit une salle, une date, une heure de début, une heure de fin et indique le
-nombre de participants. Si la salle est libre sur ce créneau et assez grande, la réservation est
-enregistrée et confirmée.
+Un utilisateur choisit une salle, une date, une heure de début, une heure de fin (alignées sur
+des tranches de 30 minutes) et indique le nombre de participants. Si la salle est libre sur ce
+créneau et assez grande, la réservation est enregistrée et confirmée.
 
 **Why this priority**: c'est la raison d'être du produit ; sans création de réservation, aucune
 autre fonctionnalité n'a de sens.
@@ -29,29 +29,36 @@ enregistrée.
 2. **Given** la salle « Atlas » (capacité 8), **When** l'utilisateur réserve pour exactement 8 participants sur un créneau libre, **Then** la réservation est acceptée (la capacité est une limite inclusive).
 3. **Given** une réservation d'Atlas le 2027-01-15 de 10:00 à 11:00, **When** l'utilisateur réserve Atlas le même jour de 11:00 à 12:00, **Then** la réservation est acceptée (des créneaux qui se touchent ne se chevauchent pas).
 4. **Given** une réservation d'Atlas le 2027-01-15 de 10:00 à 11:00, **When** l'utilisateur réserve la salle « Borée » sur le même créneau, **Then** la réservation est acceptée (le conflit ne concerne que la même salle).
+5. **Given** la salle « Atlas » sans réservation le 2027-01-15 après-midi, **When** l'utilisateur réserve Atlas ce jour-là de 14:30 à 16:00, **Then** la réservation est acceptée (début et fin alignés sur des tranches de 30 minutes).
+6. **Given** la salle « Atlas » sans réservation le 2027-01-15 de 10:00 à 10:30, **When** l'utilisateur réserve Atlas de 10:00 à 10:30, **Then** la réservation est acceptée (durée minimale de 30 minutes).
 
 ---
 
 ### User Story 2 - Refus des réservations invalides (Priority: P1)
 
-Le système refuse toute réservation qui chevauche une réservation existante de la même salle ou
-dont le nombre de participants dépasse la capacité de la salle, et explique clairement le motif
-du refus à l'utilisateur.
+Le système refuse toute réservation qui chevauche une réservation existante de la même salle,
+dont le nombre de participants dépasse la capacité de la salle, ou dont les horaires ne sont pas
+alignés sur des tranches de 30 minutes. Il indique à l'utilisateur un motif de refus unique et
+explicite.
 
 **Why this priority**: ces règles métier garantissent qu'une salle n'est jamais attribuée deux
 fois ni surchargée ; une réservation acceptée à tort est pire qu'une absence de service.
 
 **Independent Test**: avec une réservation existante d'Atlas de 10:00 à 11:00, tenter une
-réservation de 10:30 à 11:30 et une réservation de 12 participants (capacité 8) ; les deux sont
-refusées avec un motif explicite et aucune n'est enregistrée.
+réservation de 10:30 à 11:30, une réservation de 12 participants (capacité 8) et une réservation
+de 14:20 à 16:00 ; les trois sont refusées avec leur motif respectif et aucune n'est enregistrée.
 
 **Acceptance Scenarios**:
 
 1. **Given** une réservation d'Atlas le 2027-01-15 de 10:00 à 11:00, **When** l'utilisateur réserve Atlas le même jour de 10:30 à 11:30, **Then** la réservation est refusée avec le motif « créneau déjà réservé » et aucune réservation n'est créée.
-2. **Given** une réservation d'Atlas le 2027-01-15 de 10:00 à 11:00, **When** l'utilisateur réserve Atlas de 09:00 à 12:00 (créneau englobant) ou de 10:15 à 10:45 (créneau inclus), **Then** la réservation est refusée pour chevauchement.
-3. **Given** la salle « Atlas » de capacité 8, **When** l'utilisateur réserve pour 9 participants sur un créneau libre, **Then** la réservation est refusée avec le motif « capacité dépassée » indiquant la capacité de la salle.
-4. **Given** une demande dont l'heure de fin est égale ou antérieure à l'heure de début, **When** l'utilisateur la soumet, **Then** elle est refusée avec le motif « créneau invalide ».
-5. **Given** une demande portant sur une salle inexistante, **When** l'utilisateur la soumet, **Then** elle est refusée avec le motif « salle inconnue ».
+2. **Given** une réservation d'Atlas le 2027-01-15 de 10:00 à 11:00, **When** l'utilisateur réserve Atlas de 09:00 à 12:00 (créneau englobant), **Then** la réservation est refusée avec le motif « créneau déjà réservé ».
+3. **Given** une réservation d'Atlas le 2027-01-15 de 10:00 à 12:00, **When** l'utilisateur réserve Atlas de 10:30 à 11:30 (créneau inclus), **Then** la réservation est refusée avec le motif « créneau déjà réservé ».
+4. **Given** la salle « Atlas » de capacité 8, **When** l'utilisateur réserve pour 9 participants sur un créneau libre, **Then** la réservation est refusée avec le motif « capacité dépassée » indiquant la capacité de la salle.
+5. **Given** une demande dont l'heure de fin est égale ou antérieure à l'heure de début (par exemple 11:00 à 10:00), **When** l'utilisateur la soumet, **Then** elle est refusée avec le motif « créneau invalide ».
+6. **Given** une demande portant sur une salle inexistante, **When** l'utilisateur la soumet, **Then** elle est refusée avec le motif « salle inconnue ».
+7. **Given** la salle « Atlas » libre le 2027-01-15 après-midi, **When** l'utilisateur réserve Atlas de 14:20 à 16:00, **Then** la réservation est refusée avec le motif « horaires non alignés », qui rappelle que début et fin doivent tomber sur une tranche de 30 minutes (minutes à 00 ou 30).
+8. **Given** la salle « Atlas » libre le 2027-01-15 matin, **When** l'utilisateur réserve Atlas de 10:00 à 10:45 (fin non alignée), **Then** la réservation est refusée avec le motif « horaires non alignés ».
+9. **Given** une réservation d'Atlas (capacité 8) le 2027-01-15 de 10:00 à 11:00, **When** l'utilisateur réserve Atlas de 10:30 à 11:30 pour 12 participants, **Then** la réservation est refusée avec le seul motif « capacité dépassée » (prioritaire sur « créneau déjà réservé »).
 
 ---
 
@@ -69,7 +76,7 @@ jour apparaissent, triées par heure de début.
 
 **Acceptance Scenarios**:
 
-1. **Given** des réservations d'Atlas le 2027-01-15 à 14:00, 09:00 et 11:00, et une le 2027-01-16, **When** l'utilisateur consulte Atlas pour le 2027-01-15, **Then** il voit exactement les trois réservations du 15, dans l'ordre 09:00, 11:00, 14:00, avec pour chacune l'heure de début, l'heure de fin et le nombre de participants.
+1. **Given** des réservations d'Atlas le 2027-01-15 de 14:00 à 15:00, de 09:00 à 10:00 et de 11:00 à 12:30, et une le 2027-01-16, **When** l'utilisateur consulte Atlas pour le 2027-01-15, **Then** il voit exactement les trois réservations du 15, dans l'ordre 09:00, 11:00, 14:00, avec pour chacune l'heure de début, l'heure de fin et le nombre de participants.
 2. **Given** aucune réservation d'Atlas le 2027-01-20, **When** l'utilisateur consulte Atlas pour cette date, **Then** il obtient une liste vide accompagnée d'un message indiquant qu'aucune réservation n'existe ce jour-là.
 3. **Given** des réservations de la salle « Borée » le 2027-01-15, **When** l'utilisateur consulte Atlas pour cette date, **Then** les réservations de Borée n'apparaissent pas.
 4. **Given** une salle inexistante, **When** l'utilisateur demande à consulter ses réservations, **Then** il reçoit le motif « salle inconnue ».
@@ -78,13 +85,14 @@ jour apparaissent, triées par heure de début.
 
 ### Edge Cases
 
-- Créneaux adjacents (fin de l'un = début de l'autre) : autorisés, ils ne constituent pas un chevauchement.
+- Créneaux adjacents (fin de l'un = début de l'autre, par exemple 10:00–11:00 puis 11:00–12:00) : autorisés, ils ne constituent pas un chevauchement.
 - Créneau englobant ou inclus dans une réservation existante : refusé pour chevauchement.
 - Nombre de participants égal à la capacité : accepté ; nombre de participants nul ou négatif : refusé (« nombre de participants invalide »).
-- Heure de fin égale ou antérieure à l'heure de début : refusée (« créneau invalide »).
+- Heure de fin égale ou antérieure à l'heure de début : refusée (« créneau invalide »). Un créneau ne pouvant pas franchir minuit, une fin à 00:00 est antérieure au début et donc refusée pour ce motif ; le dernier créneau possible d'une journée se termine à 23:30.
+- Début non aligné (par exemple 14:20) ou fin non alignée (par exemple 10:45) : refusé (« horaires non alignés »).
+- Durée de 30 minutes exactement (par exemple 10:00–10:30) : acceptée, c'est la durée minimale ; aucune durée plus courte n'est possible puisque début et fin sont alignés et que la fin doit suivre le début.
 - Réservation à une date/heure de début déjà passée : refusée (« créneau dans le passé »).
-- Plusieurs motifs de refus simultanés (ex. chevauchement et capacité dépassée) : la réservation est refusée et au moins un motif est indiqué ; les erreurs de saisie (créneau invalide, participants invalides, salle inconnue) sont signalées avant les conflits métier.
-- Deux demandes concurrentes sur le même créneau de la même salle : une seule peut être acceptée.
+- Plusieurs motifs de refus applicables à une même demande : le système indique UN seul motif, le premier applicable dans l'ordre de priorité défini par FR-007. Exemples : 14:20 à 14:20 → « créneau invalide » (et non « horaires non alignés ») ; chevauchement et capacité dépassée → « capacité dépassée » ; salle inconnue avec des horaires non alignés → « salle inconnue ».
 
 ## Exigences *(obligatoire)*
 
@@ -96,32 +104,38 @@ jour apparaissent, triées par heure de début.
 - **FR-004**: Le système DOIT refuser une réservation dont le nombre de participants est strictement supérieur à la capacité de la salle.
 - **FR-005**: Le système DOIT refuser une réservation dont l'heure de fin n'est pas strictement postérieure à l'heure de début, dont le nombre de participants n'est pas un entier strictement positif, ou qui porte sur une salle inconnue.
 - **FR-006**: Le système DOIT refuser une réservation dont le début est antérieur au moment de la demande.
-- **FR-007**: Lorsqu'une réservation est refusée, le système DOIT n'enregistrer aucune réservation et DOIT indiquer à l'utilisateur un motif de refus compréhensible parmi : salle inconnue, créneau invalide, nombre de participants invalide, créneau dans le passé, créneau déjà réservé, capacité dépassée.
+- **FR-007**: Lorsqu'une réservation est refusée, le système DOIT n'enregistrer aucune réservation et DOIT indiquer à l'utilisateur un seul motif de refus compréhensible : le premier applicable dans l'ordre de priorité suivant :
+  1. salle inconnue ;
+  2. créneau invalide ;
+  3. horaires non alignés (le motif rappelle que début et fin doivent tomber sur une tranche de 30 minutes, minutes à 00 ou 30) ;
+  4. nombre de participants invalide ;
+  5. créneau dans le passé ;
+  6. capacité dépassée ;
+  7. créneau déjà réservé.
 - **FR-008**: Lorsqu'une réservation est acceptée, le système DOIT l'enregistrer et confirmer à l'utilisateur la salle, la date, les heures de début et de fin et le nombre de participants.
 - **FR-009**: Les utilisateurs DOIVENT pouvoir consulter, pour une salle et une date données, la liste des réservations de cette salle ce jour-là, triée par heure de début croissante, avec pour chacune l'heure de début, l'heure de fin et le nombre de participants.
-- **FR-010**: Le système DOIT garantir qu'à aucun moment deux réservations acceptées d'une même salle ne se chevauchent, y compris en cas de demandes simultanées.
-- **FR-011**: Une réservation DOIT commencer et se terminer le même jour calendaire.
+- **FR-010**: Une réservation DOIT commencer et se terminer le même jour calendaire.
+- **FR-011**: Le système DOIT refuser une réservation dont l'heure de début ou l'heure de fin ne tombe pas sur une tranche de 30 minutes (minutes égales à 00 ou 30). La durée minimale d'une réservation est donc de 30 minutes. Exemple : 14:30 → 16:00 est accepté ; 14:20 → 16:00 est refusé.
 
 ### Key Entities
 
 - **Salle** : espace de réunion réservable. Attributs : nom (unique), capacité (nombre maximal de participants).
-- **Réservation** : occupation d'une salle sur un créneau. Attributs : salle concernée, date, heure de début, heure de fin, nombre de participants. Une salle possède zéro ou plusieurs réservations ; une réservation concerne exactement une salle.
+- **Réservation** : occupation d'une salle sur un créneau. Attributs : salle concernée, date, heure de début, heure de fin (toutes deux alignées sur une tranche de 30 minutes), nombre de participants. Une salle possède zéro ou plusieurs réservations ; une réservation concerne exactement une salle.
 
 ## Success Criteria *(obligatoire)*
 
 ### Measurable Outcomes
 
-- **SC-001**: 100 % des demandes qui chevauchent une réservation existante de la même salle ou dépassent sa capacité sont refusées, vérifié par l'ensemble des scénarios d'acceptation et des cas limites ci-dessus.
-- **SC-002**: 100 % des demandes valides (salle connue, créneau libre, capacité respectée, créneau futur et cohérent) sont acceptées.
-- **SC-003**: Chaque refus est accompagné d'un motif qui permet à l'utilisateur, sans aide extérieure, de comprendre pourquoi et de corriger sa demande.
-- **SC-004**: Un utilisateur peut réserver une salle ou consulter le planning d'une journée en moins d'une minute.
-- **SC-005**: La consultation d'une journée affiche exactement les réservations de la salle et de la date demandées, sans omission ni intrus, dans l'ordre chronologique.
+- **SC-001**: 100 % des demandes qui chevauchent une réservation existante de la même salle, dépassent sa capacité ou ont des horaires non alignés sur une tranche de 30 minutes sont refusées, vérifié par l'ensemble des scénarios d'acceptation et des cas limites ci-dessus.
+- **SC-002**: 100 % des demandes valides sont acceptées. Une demande est valide si elle porte sur une salle connue, que sa fin est strictement postérieure à son début le même jour, que son début et sa fin sont alignés sur une tranche de 30 minutes (minutes à 00 ou 30), que son nombre de participants est un entier strictement positif ne dépassant pas la capacité, que son début n'est pas passé et que le créneau est libre.
+- **SC-003**: 100 % des refus indiquent exactement un motif, issu de la liste de FR-007, qui est le premier applicable dans l'ordre de priorité, et qui désigne l'élément de la demande à corriger.
+- **SC-004**: La consultation d'une journée affiche exactement les réservations de la salle et de la date demandées, sans omission ni intrus, dans l'ordre chronologique.
 
 ## Assumptions
 
 - Les salles sont prédéfinies (fournies au démarrage du système) ; la création, la modification et la suppression de salles sont hors périmètre de cette fonctionnalité.
 - L'annulation et la modification d'une réservation sont hors périmètre de cette fonctionnalité et feront l'objet d'une spécification ultérieure.
 - Aucune authentification ni gestion des droits n'est requise : tout utilisateur peut réserver et consulter toutes les salles. L'identité de l'auteur d'une réservation n'est pas enregistrée.
-- Tous les horaires sont exprimés dans un fuseau horaire unique, celui du lieu où se trouvent les salles ; les heures sont saisies à la minute près.
-- Aucune contrainte d'horaires d'ouverture ni de durée minimale/maximale de réservation n'est imposée, au-delà du fait que le créneau doit tenir dans une même journée.
-- Conformément à la constitution (POC pédagogique), un seul utilisateur à la fois est le cas d'usage principal ; FR-010 couvre néanmoins l'intégrité en cas de demandes simultanées.
+- Tous les horaires sont exprimés dans un fuseau horaire unique, celui du lieu où se trouvent les salles. Ils sont saisis en heures et minutes et ne sont acceptés que s'ils sont alignés sur une tranche de 30 minutes (FR-011).
+- Aucune contrainte d'horaires d'ouverture ni de durée maximale de réservation n'est imposée, au-delà du fait que le créneau doit tenir dans une même journée (FR-010) ; la durée minimale de 30 minutes découle de FR-011.
+- Le POC fonctionne avec un seul utilisateur à la fois ; la gestion des demandes simultanées est hors périmètre.
