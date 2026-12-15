@@ -150,6 +150,17 @@ pub struct ApiError {
     pub message: String,
 }
 
+impl ApiError {
+    /// Demande illisible (FR-012) : `400 INVALID_REQUEST`, le message désigne le champ en cause.
+    pub fn invalid_request(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            code: "INVALID_REQUEST",
+            message: message.into(),
+        }
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = serde_json::json!({ "code": self.code, "message": self.message });
