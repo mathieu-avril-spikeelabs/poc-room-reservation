@@ -87,7 +87,13 @@ pub fn validate_booking(
     existing: &[Reservation],
     now: NaiveDateTime,
 ) -> Result<Reservation, Refusal> {
-    let _ = (rooms, existing, now);
+    let _ = (existing, now);
+
+    // 1. Salle connue (comparaison exacte, sensible à la casse).
+    let Some(_room) = rooms.iter().find(|r| r.name == request.room) else {
+        return Err(Refusal::RoomNotFound(request.room.clone()));
+    };
+
     Ok(Reservation {
         room: request.room.clone(),
         date: request.date,
