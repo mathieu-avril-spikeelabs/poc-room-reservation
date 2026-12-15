@@ -87,8 +87,6 @@ pub fn validate_booking(
     existing: &[Reservation],
     now: NaiveDateTime,
 ) -> Result<Reservation, Refusal> {
-    let _ = existing;
-
     // 1. Salle connue (comparaison exacte, sensible à la casse).
     let Some(room) = rooms.iter().find(|r| r.name == request.room) else {
         return Err(Refusal::RoomNotFound(request.room.clone()));
@@ -125,6 +123,18 @@ pub fn validate_booking(
             });
         }
     };
+
+    // 7. Aucun chevauchement dans la même salle à la même date (FR-003) ; inégalités strictes,
+    // des créneaux adjacents ne se chevauchent donc pas.
+    let overlaps = existing.iter().any(|r| {
+        r.room == request.room
+            && r.date == request.date
+            && request.start < r.end
+            && r.start < request.end
+    });
+    if overlaps {
+        return Err(Refusal::SlotAlreadyBooked);
+    }
 
     Ok(Reservation {
         room: request.room.clone(),
