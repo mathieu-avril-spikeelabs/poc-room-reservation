@@ -212,8 +212,8 @@ données par `POST` et dépendent donc de US1 (et de US2 pour T065–T066).
 
 ### Tests de la User Story 3 (écrits AVANT l'implémentation) ⚠️
 
-- [ ] T062 [P] [US3] Écrire `us3_1_journee_filtree_et_triee` (réservations construites par `resa(...)` à 14:00, 09:00, 11:00 le 15 et une le 16 → 3 réservations dans l'ordre 09:00, 11:00, 14:00) et `us3_2_journee_vide` (aucune le 2027-01-20 → `Ok(vec![])`) dans `src/domain/tests.rs` — US3-1, US3-2, FR-009, SC-004
-- [ ] T063 [US3] Écrire `us3_3_autre_salle_exclue` (réservations de Borée uniquement → Atlas : `Ok(vec![])`) et `us3_4_consultation_salle_inconnue` (→ `RoomNotFound`) dans `src/domain/tests.rs` — US3-3, US3-4, FR-009
+- [x] T062 [P] [US3] Écrire `us3_1_journee_filtree_et_triee` (réservations construites par `resa(...)` à 14:00, 09:00, 11:00 le 15 et une le 16 → 3 réservations dans l'ordre 09:00, 11:00, 14:00) et `us3_2_journee_vide` (aucune le 2027-01-20 → `Ok(vec![])`) dans `src/domain/tests.rs` — US3-1, US3-2, FR-009, SC-004
+- [x] T063 [US3] Écrire `us3_3_autre_salle_exclue` (réservations de Borée uniquement → Atlas : `Ok(vec![])`) et `us3_4_consultation_salle_inconnue` (→ `RoomNotFound`) dans `src/domain/tests.rs` — US3-3, US3-4, FR-009
 - [ ] T064 [P] [US3] Écrire `get_journee_triee_200` dans `tests/api.rs` : 3 POST d'Atlas le 2027-01-15 dans le désordre (14:00–15:00, 09:00–10:00, 11:00–12:30) et 1 le 2027-01-16, puis GET du 15 → `200`, `room`, `date`, 3 éléments triés avec `start`, `end`, `participants`, sans champ `message` — US3-1, FR-009, SC-004, schéma `DayReservations` du contrat
 - [ ] T065 [US3] Écrire `get_journee_vide_avec_message` (`reservations: []` et `message` présent, non vide) et `get_salle_inconnue_404` (`404 ROOM_NOT_FOUND`) dans `tests/api.rs` — US3-2, US3-4, FR-009
 - [ ] T066 [US3] Écrire `get_date_absente_ou_invalide_400` (sans `date`, puis `date=2027-13-01` → `400 INVALID_REQUEST`) dans `tests/api.rs`, et compléter `post_requete_illisible_400` (T045) par un GET final d'Atlas le 2027-01-15 constatant une liste vide — FR-012, US2-12, CL demande illisible (consultation)

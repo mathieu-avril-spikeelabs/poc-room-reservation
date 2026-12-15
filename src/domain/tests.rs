@@ -396,3 +396,58 @@ fn cl_priorite_passe_avant_capacite() {
         Err(Refusal::SlotInPast)
     );
 }
+
+// ---------------------------------------------------------------------------
+// User Story 3 : consulter les réservations d'une salle pour une journée
+// ---------------------------------------------------------------------------
+
+/// US3-1, FR-009, SC-004 : seules les réservations de la date, triées par heure de début.
+#[test]
+fn us3_1_journee_filtree_et_triee() {
+    let existantes = vec![
+        resa("Atlas", d(2027, 1, 15), h(14, 0), h(15, 0), 3),
+        resa("Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 4),
+        resa("Atlas", d(2027, 1, 15), h(11, 0), h(12, 30), 5),
+        resa("Atlas", d(2027, 1, 16), h(9, 0), h(10, 0), 2),
+    ];
+    assert_eq!(
+        reservations_for_day(&rooms(), &existantes, "Atlas", d(2027, 1, 15)),
+        Ok(vec![
+            resa("Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 4),
+            resa("Atlas", d(2027, 1, 15), h(11, 0), h(12, 30), 5),
+            resa("Atlas", d(2027, 1, 15), h(14, 0), h(15, 0), 3),
+        ])
+    );
+}
+
+/// US3-2, FR-009 : aucune réservation à cette date → liste vide.
+#[test]
+fn us3_2_journee_vide() {
+    let existantes = vec![resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5)];
+    assert_eq!(
+        reservations_for_day(&rooms(), &existantes, "Atlas", d(2027, 1, 20)),
+        Ok(vec![])
+    );
+}
+
+/// US3-3, FR-009 : les réservations d'une autre salle sont exclues.
+#[test]
+fn us3_3_autre_salle_exclue() {
+    let existantes = vec![
+        resa("Borée", d(2027, 1, 15), h(10, 0), h(11, 0), 3),
+        resa("Borée", d(2027, 1, 15), h(14, 0), h(15, 0), 2),
+    ];
+    assert_eq!(
+        reservations_for_day(&rooms(), &existantes, "Atlas", d(2027, 1, 15)),
+        Ok(vec![])
+    );
+}
+
+/// US3-4, FR-009 : consultation d'une salle inconnue → `RoomNotFound`.
+#[test]
+fn us3_4_consultation_salle_inconnue() {
+    assert_eq!(
+        reservations_for_day(&rooms(), &[], "Zéphyr", d(2027, 1, 15)),
+        Err(Refusal::RoomNotFound("Zéphyr".to_string()))
+    );
+}
