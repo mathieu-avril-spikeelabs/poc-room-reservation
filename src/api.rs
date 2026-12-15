@@ -47,7 +47,7 @@ async fn create_reservation(
     Path(room): Path<String>,
     Json(dto): Json<BookingRequestDto>,
 ) -> Response {
-    // Provisoire : une demande illisible ou refusée donne 400 sans corps (remplacé avec US2).
+    // Provisoire : une demande illisible donne 400 sans corps (remplacé en T058-T059).
     let Some(request) = dto.into_request(room) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
@@ -60,7 +60,8 @@ async fn create_reservation(
             reservations.push(reservation);
             (StatusCode::CREATED, Json(dto)).into_response()
         }
-        Err(_) => StatusCode::BAD_REQUEST.into_response(),
+        // Refus : rien n'est enregistré, le motif prioritaire est renvoyé (FR-007).
+        Err(refusal) => ApiError::from(refusal).into_response(),
     }
 }
 
