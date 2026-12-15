@@ -103,3 +103,6 @@ pub fn reservations_for_day(
     let _ = (rooms, existing, room, date);
     todo!()
 }
+
+#[cfg(test)]
+mod tests;

@@ -84,9 +84,9 @@ et échouent.
 
 ### Utilitaires de test et salles prédéfinies
 
-- [ ] T011 Créer `src/domain/tests.rs` et le déclarer par `#[cfg(test)] mod tests;` dans `src/domain.rs` : utilitaires sans test — `rooms()` (Atlas 8, Borée 4), `d(y, m, j)`, `h(hh, mm)`, `req(salle, date, début, fin, participants)`, `resa(salle, date, début, fin, participants)`, `now_default()` = 2027-01-01 08:00, `at(date, hh, mm)` — plan.md « Tests unitaires du domaine »
-- [ ] T012 [P] Écrire le test `salles_predefinies_valides` dans un module `#[cfg(test)]` de `src/rooms.rs` : noms uniques (`data-model.md` `Room.name`), capacités > 0 (`Room.capacity`), Atlas présente avec capacité 8 — FR-001
-- [ ] T013 Rouge : lancer `cargo test` et constater l'échec de `salles_predefinies_valides` (erreur de compilation : `default_rooms` absente) — FR-001, principe II
+- [x] T011 Créer `src/domain/tests.rs` et le déclarer par `#[cfg(test)] mod tests;` dans `src/domain.rs` : utilitaires sans test — `rooms()` (Atlas 8, Borée 4), `d(y, m, j)`, `h(hh, mm)`, `req(salle, date, début, fin, participants)`, `resa(salle, date, début, fin, participants)`, `now_default()` = 2027-01-01 08:00, `at(date, hh, mm)` — plan.md « Tests unitaires du domaine »
+- [x] T012 [P] Écrire le test `salles_predefinies_valides` dans un module `#[cfg(test)]` de `src/rooms.rs` : noms uniques (`data-model.md` `Room.name`), capacités > 0 (`Room.capacity`), Atlas présente avec capacité 8 — FR-001
+- [x] T013 Rouge : lancer `cargo test` et constater l'échec de `salles_predefinies_valides` (erreur de compilation : `default_rooms` absente) — FR-001, principe II
 - [ ] T014 Implémenter `pub fn default_rooms() -> Vec<Room>` dans `src/rooms.rs` : Atlas (8) et Borée (4), research.md R10 ; puis lancer `cargo test` et constater que `salles_predefinies_valides` passe — FR-001
 
 ### Squelette de l'API et frontière FR-012 (`src/api.rs`, `tests/api.rs`)
