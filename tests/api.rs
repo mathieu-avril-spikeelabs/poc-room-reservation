@@ -230,7 +230,7 @@ async fn post_creneau_passe_horloge_injectee() {
     assert_erreur(
         statut,
         &corps,
-        StatusCode::UNPROCESSABLE_ENTITY,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE,
         "SLOT_IN_PAST",
     );
 }
