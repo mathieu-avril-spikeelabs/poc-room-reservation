@@ -3,7 +3,7 @@
 Preuve de concept pédagogique : une API REST JSON, écrite en Rust, qui permet de réserver une
 salle de réunion prédéfinie sur un créneau aligné sur 30 minutes et de consulter les
 réservations d'une salle pour une journée. Le développement est piloté par la spécification
-(Spec Kit) : voir `specs/001-room-booking/`.
+(Spec Kit) : voir [`specs/001-room-booking/`](../specs/001-room-booking/).
 
 ## Prérequis
 
@@ -38,5 +38,5 @@ Points d'accès :
 
 ## Pour aller plus loin
 
-- Contrat de l'API (OpenAPI) : [`specs/001-room-booking/contracts/openapi.yaml`](specs/001-room-booking/contracts/openapi.yaml).
-- Guide de validation pas à pas, avec les commandes `curl` : [`specs/001-room-booking/quickstart.md`](specs/001-room-booking/quickstart.md).
+- Contrat de l'API (OpenAPI) : [`specs/001-room-booking/contracts/openapi.yaml`](../specs/001-room-booking/contracts/openapi.yaml).
+- Guide de validation pas à pas, avec les commandes `curl` : [`specs/001-room-booking/quickstart.md`](../specs/001-room-booking/quickstart.md).

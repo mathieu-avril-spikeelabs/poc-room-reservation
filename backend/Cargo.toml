@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.85"
 publish = false
 
-# Dépendances justifiées dans specs/001-room-booking/research.md (R2 à R6).
+# Dépendances justifiées dans ../specs/001-room-booking/research.md (R2 à R6).
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
