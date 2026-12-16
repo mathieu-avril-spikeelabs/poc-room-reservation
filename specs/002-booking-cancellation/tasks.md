@@ -79,8 +79,8 @@ passe alors qu'il devait échouer doit être revu avant d'écrire le code.
 prouver SC-004 en fin de fonctionnalité. Aucune initialisation de projet n'est nécessaire :
 le paquet `backend/` existe.
 
-- [ ] T001 Depuis la racine, lancer `cargo test --locked`, `cargo fmt --check` et `cargo clippy --all-targets --locked -- -D warnings` sur l'état de départ (`backend/`) et constater qu'ils passent ; tout échec est traité avant de commencer (SC-004, principe II)
-- [ ] T002 [P] Enregistrer la liste des tests existants de 001 (`cargo test --locked -- --list`, sortie gardée hors du dépôt, par exemple dans un répertoire temporaire) pour vérifier en T063 qu'aucun test de `backend/src/domain/tests.rs` ni de `backend/tests/api.rs` n'a été supprimé ou ignoré (SC-004, principe II)
+- [X] T001 Depuis la racine, lancer `cargo test --locked`, `cargo fmt --check` et `cargo clippy --all-targets --locked -- -D warnings` sur l'état de départ (`backend/`) et constater qu'ils passent ; tout échec est traité avant de commencer (SC-004, principe II)
+- [X] T002 [P] Enregistrer la liste des tests existants de 001 (`cargo test --locked -- --list`, sortie gardée hors du dépôt, par exemple dans un répertoire temporaire) pour vérifier en T063 qu'aucun test de `backend/src/domain/tests.rs` ni de `backend/tests/api.rs` n'a été supprimé ou ignoré (SC-004, principe II)
 
 **Point de contrôle** : base verte, liste de référence disponible.
 
