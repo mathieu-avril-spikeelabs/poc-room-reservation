@@ -14,6 +14,12 @@ en y ajoutant le numéro de réservation ; toutes les autres règles de 001 (mot
 de priorité, alignement sur 30 minutes, demande illisible, tri de la consultation) restent
 inchangées.
 
+## Clarifications
+
+### Session 2026-12-16
+
+- Q: Le numéro de réservation doit-il être difficile à deviner, ou un numéro simple et prévisible (par exemple 1, 2, 3…) suffit-il ? → A: Un numéro prévisible est accepté (par exemple un entier croissant) ; le risque qu'un tiers annule une réservation en devinant son numéro est assumé et documenté.
+
 ## Scénarios utilisateur et tests *(obligatoire)*
 
 ### User Story 1 - Recevoir et retrouver le numéro de sa réservation (Priority: P1)
@@ -119,7 +125,7 @@ inchangée.
 ### Key Entities
 
 - **Réservation** (entité de 001, enrichie) : occupation d'une salle sur un créneau. Attributs : numéro de réservation (nouveau, unique, attribué à l'acceptation), salle concernée, date, heure de début, heure de fin, nombre de participants. Une réservation annulée cesse d'exister pour la consultation et pour la détection des conflits.
-- **Numéro de réservation** : identifiant communiqué à l'utilisateur, qui désigne une et une seule réservation et n'est jamais réattribué. Il doit pouvoir être lu, noté et ressaisi par un utilisateur.
+- **Numéro de réservation** : identifiant communiqué à l'utilisateur, qui désigne une et une seule réservation et n'est jamais réattribué. Il doit pouvoir être lu, noté et ressaisi par un utilisateur ; il peut être prévisible (par exemple un entier croissant).
 - **Salle** : inchangée par rapport à 001.
 
 ## Success Criteria *(obligatoire)*
@@ -133,8 +139,8 @@ inchangée.
 
 ## Assumptions
 
-- Aucune authentification n'est requise (hors périmètre) : toute personne connaissant le numéro peut annuler la réservation (FR-010). Le numéro n'a pas à être difficile à deviner ; le risque qu'un tiers annule une réservation en devinant un numéro est accepté dans le cadre de ce POC pédagogique.
-- Le format du numéro de réservation est laissé au plan, sous réserve qu'il puisse être lu et ressaisi par un utilisateur.
+- Aucune authentification n'est requise (hors périmètre) : toute personne connaissant le numéro peut annuler la réservation (FR-010).
+- Le numéro de réservation peut être prévisible (par exemple un entier croissant) : aucune exigence de difficulté à deviner n'est imposée. Le risque qu'un tiers annule une réservation en devinant son numéro est assumé dans le cadre de ce POC pédagogique (sécurité avancée hors périmètre selon la constitution). Le format exact est laissé au plan, sous réserve qu'il puisse être lu et ressaisi par un utilisateur.
 - Une réservation annulée n'est pas conservée de façon visible : aucun historique des annulations n'est consultable, et son numéro est ensuite traité comme inconnu (pas de motif distinct « réservation déjà annulée »).
 - Aucun délai minimal de prévenance n'est imposé : une réservation peut être annulée jusqu'à l'instant de sa fin.
 - L'annulation est totale : l'annulation partielle (réduction du créneau ou du nombre de participants) et la modification d'une réservation sont hors périmètre.
