@@ -1,5 +1,7 @@
 # Plan d'implémentation : Réservation de salles de réunion
 
+> Note : depuis la réorganisation en monorepo, le code se trouve dans backend/ ; les chemins de ce document sont relatifs à ce dossier.
+
 **Branch**: `claude/gifted-goldberg-wvdg0p` | **Date**: 2026-12-15 | **Spec**: [spec.md](./spec.md)
 
 **Input**: Spécification fonctionnelle de `specs/001-room-booking/spec.md`
