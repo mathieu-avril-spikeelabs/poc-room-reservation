@@ -19,6 +19,9 @@ inchangées.
 ### Session 2026-12-16
 
 - Q: Le numéro de réservation doit-il être difficile à deviner, ou un numéro simple et prévisible (par exemple 1, 2, 3…) suffit-il ? → A: Un numéro prévisible est accepté (par exemple un entier croissant) ; le risque qu'un tiers annule une réservation en devinant son numéro est assumé et documenté.
+- Q: Avec une annulation désignée par un numéro, qu'est-ce qu'une demande « sans numéro » (FR-009) ? → A: Une demande d'annulation qui n'indique aucun numéro (numéro absent ou vide) est une demande illisible (statut HTTP 400), rejetée avant tout motif de FR-008.
+- Q: Comment traiter un numéro mal écrit (par exemple `007`, `abc`, `0`) ? → A: Il est traité comme une réservation inconnue (statut HTTP 404, motif « réservation inconnue ») ; une seule écriture désigne un numéro, si bien que `007` n'annule pas la réservation 7.
+- Q: La numérotation survit-elle à un redémarrage du serveur ? → A: Non : conformément à l'hypothèse de persistance (stockage de 001), la numérotation repart à 1 au redémarrage du serveur, en même temps que les réservations disparaissent.
 
 ## Scénarios utilisateur et tests *(obligatoire)*
 

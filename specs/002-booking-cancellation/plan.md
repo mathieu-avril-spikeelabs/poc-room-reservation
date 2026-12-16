@@ -64,13 +64,16 @@ Vérification initiale (avant la phase 0), sur la base de la spec et du contexte
 | I. Simplicité | Pas d'abstraction « au cas où » | ✅ | Pas de type `ReservationNumber`, pas de trait générateur, pas de `GET /reservations/{number}` ; une fonction pure et une énumération à deux variantes (N3, N4). |
 | I. Simplicité | Une fonctionnalité à la fois | ✅ | 001 est livrée (spec, tests, code, README sur `main`) ; seule 002 est en cours. |
 | II. Tests d'abord | Chaque règle métier testée, tests avant le code | ✅ | Matrice ci-dessous : chaque scénario US1-1 à US3-5 et chaque cas limite a son test ; l'annulation, citée nommément par le principe II, est couverte au domaine et à l'API. `/speckit-tasks` placera les tests avant le code. |
-| III. Spec source de vérité | Aucun comportement absent de la spec | ✅ (avec points à confirmer) | Tout comportement découle de FR-001 à FR-010 et des cas limites. Trois choix d'interprétation sont listés ci-dessous pour validation par le relecteur ; aucun n'ajoute de règle métier. La spec n'a pas été modifiée. |
+| III. Spec source de vérité | Aucun comportement absent de la spec | ✅ | Tout comportement découle de FR-001 à FR-010 et des cas limites. Les trois choix d'interprétation listés ci-dessous ont été validés par le relecteur et consignés dans la section Clarifications de la spec ; aucun n'ajoute de règle métier. |
 | IV. Traçabilité | Tâches et commits référencent les exigences | ✅ | Chaque test porte sa référence (US/FR/cas limite) ; contrat et data-model citent les FR de 002. |
 | V. Exécutable partout | `cargo test`, aucun service externe | ✅ | Stockage toujours en mémoire, aucune dépendance système, tests sans port, horloge fixée. |
 
 **Résultat** : porte franchie. Aucune violation (« Complexity Tracking » vide).
 
-### Points à remonter (principe III) — interprétations à confirmer, spec non modifiée
+### Points à remonter (principe III) — interprétations validées
+
+**Statut** : les trois points ci-dessous ont été **validés** par le relecteur lors de la revue des
+tâches (PR #13) et consignés dans la section Clarifications de la spec (session 2026-12-16).
 
 1. **Demande « sans numéro » dans une API REST (FR-009)** : la spec parle d'un « champ absent ou
    vide ». Avec `DELETE /reservations/{number}`, le numéro est un segment de chemin : le plan
@@ -269,7 +272,7 @@ nouveau module n'apporterait rien (principe I).
 |----------|--------|--------------------------|
 | I. Simplicité | ✅ | Aucune dépendance ajoutée ; un champ, une énumération à 2 variantes, une fonction pure, une structure `Store` à 2 champs ; pas de type numéro dédié ni de trait. |
 | II. Tests d'abord | ✅ | 13 nouveaux tests du domaine et 15 nouveaux tests d'intégration couvrent les 15 scénarios d'acceptation (US1-1 à US3-5) et tous les cas limites ; la suite de 001 est conservée et adaptée sans changement de résultat attendu. |
-| III. Spec source de vérité | ✅ | Aucun comportement hors spec ; trois interprétations à confirmer (FR-009 en REST, écritures non canoniques, remise à zéro au redémarrage), listées plus haut et dans la PR. Spec non modifiée. |
+| III. Spec source de vérité | ✅ | Aucun comportement hors spec ; trois interprétations (FR-009 en REST, écritures non canoniques, remise à zéro au redémarrage) validées par le relecteur et consignées dans les Clarifications de la spec. |
 | IV. Traçabilité | ✅ | Tests nommés et référencés ; contrat et data-model citent les FR de 002 ; commit Conventional Commits. |
 | V. Exécutable partout | ✅ | `cargo test --locked` seul ; mémoire ; pas de port ; horloge fixée. |
 
