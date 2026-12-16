@@ -1,0 +1,376 @@
+openapi: 3.1.0
+info:
+  title: API de réservation de salles de réunion (POC)
+  version: 1.1.0
+  description: |
+    Contrat complet de l'API REST JSON après la fonctionnalité `002-booking-cancellation`.
+    Il remplace le contrat 1.0.0 de `001-room-booking` ; changements (compatibles) :
+    - champ `number` (numéro de réservation) ajouté au schéma `Reservation`, donc à la
+      confirmation (FR-002 de 002) et à la consultation (FR-003 de 002) ;
+    - nouvelle opération `DELETE /reservations/{number}` (FR-004 à FR-010 de 002) ;
+    - nouveaux codes `RESERVATION_NOT_FOUND` et `RESERVATION_ENDED`.
+    Sauf mention « de 002 », les références FR/US désignent la spec de 001.
+
+    **Conventions**
+    - Dates : ISO 8601 calendaire `YYYY-MM-DD` (ex. `2027-01-15`).
+    - Heures : `HH:MM` sur 24 h, deux chiffres chacun (ex. `09:00`, `14:30`).
+    - Fuseau : unique et implicite, celui du lieu des salles (fuseau local du serveur).
+      Aucune valeur ne porte de décalage horaire.
+    - Une réservation commence et se termine le même jour (FR-010) ; début et fin
+      doivent tomber sur une tranche de 30 minutes (FR-011).
+    - Le « moment de la demande » (FR-006) est l'heure du serveur à la réception de la requête.
+    - Numéro de réservation : entier ≥ 1, attribué en ordre croissant à chaque réservation
+      acceptée, unique toutes salles confondues et jamais réattribué (FR-001 de 002). Il est
+      volontairement prévisible ; aucune authentification n'est demandée pour annuler
+      (FR-010 de 002).
+
+    **Erreurs**
+    Toute erreur renvoie un objet `Error` : `code` est stable et destiné aux machines,
+    `message` est en français, destiné à l'humain, et peut évoluer.
+    Une demande lisible qui enfreint plusieurs règles reçoit UN seul motif, le premier
+    applicable dans l'ordre de FR-007 :
+    `ROOM_NOT_FOUND` > `INVALID_SLOT` > `MISALIGNED_TIMES` > `INVALID_PARTICIPANTS` >
+    `SLOT_IN_PAST` > `CAPACITY_EXCEEDED` > `SLOT_ALREADY_BOOKED`.
+    Une demande illisible (`INVALID_REQUEST`, FR-012) est rejetée avant tout motif de FR-007.
+
+    Pour l'annulation, l'ordre est celui de FR-008 de 002 :
+    `RESERVATION_NOT_FOUND` > `RESERVATION_ENDED` ; une demande sans numéro
+    (`INVALID_REQUEST`, FR-009 de 002) est rejetée avant ces motifs.
+servers:
+  - url: http://127.0.0.1:3000
+    description: Serveur local de développement
+tags:
+  - name: Réservations
+  - name: Annulation
+paths:
+  /rooms/{roomName}/reservations:
+    parameters:
+      - $ref: '#/components/parameters/RoomName'
+    post:
+      tags: [Réservations]
+      operationId: createReservation
+      summary: Réserver une salle sur un créneau (FR-002 à FR-008, FR-010 à FR-012)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingRequest'
+            examples:
+              atlasMatin:
+                summary: US1-1
+                value: { date: '2027-01-15', start: '10:00', end: '11:00', participants: 5 }
+      responses:
+        '201':
+          description: |
+            Réservation acceptée et enregistrée (FR-008), avec son numéro de réservation
+            (FR-001, FR-002 de 002). Un refus n'attribue aucun numéro.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+              example: { number: 1, room: Atlas, date: '2027-01-15', start: '10:00', end: '11:00', participants: 5 }
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+        '409':
+          description: |
+            `SLOT_ALREADY_BOOKED` — le créneau chevauche une réservation existante de la même
+            salle (FR-003). 409 car la demande entre en conflit avec l'état courant : elle
+            serait acceptée sans cette réservation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SLOT_ALREADY_BOOKED
+                message: 'Créneau déjà réservé : la salle Atlas est déjà réservée sur une partie du créneau 10:30–11:30 le 2027-01-15.'
+        '422':
+          description: |
+            Demande lisible mais refusée par une règle métier indépendante de l'état des
+            réservations. 422 (Unprocessable Content) distingue ces refus d'une requête
+            illisible (400). Codes possibles :
+            - `INVALID_SLOT` : la fin n'est pas strictement postérieure au début (FR-005, FR-010) ;
+            - `MISALIGNED_TIMES` : début ou fin hors tranche de 30 minutes (FR-011) ;
+            - `INVALID_PARTICIPANTS` : participants non entier ou ≤ 0 (FR-005) ;
+            - `SLOT_IN_PAST` : fin égale ou antérieure au moment de la demande (FR-006) ;
+            - `CAPACITY_EXCEEDED` : participants > capacité de la salle (FR-004) ; la capacité
+              est une caractéristique fixe de la salle, pas un état, d'où 422 et non 409.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidSlot:
+                  summary: US2-5
+                  value:
+                    code: INVALID_SLOT
+                    message: "Créneau invalide : l'heure de fin (10:00) doit être strictement postérieure à l'heure de début (11:00)."
+                misalignedTimes:
+                  summary: US2-7
+                  value:
+                    code: MISALIGNED_TIMES
+                    message: 'Horaires non alignés : le début et la fin doivent tomber sur une tranche de 30 minutes (minutes à 00 ou 30).'
+                invalidParticipants:
+                  summary: Cas limite participants nuls
+                  value:
+                    code: INVALID_PARTICIPANTS
+                    message: 'Nombre de participants invalide : il doit être un entier strictement positif.'
+                slotInPast:
+                  summary: US2-10
+                  value:
+                    code: SLOT_IN_PAST
+                    message: 'Créneau dans le passé : le créneau 09:00–10:00 du 2027-01-15 est déjà terminé.'
+                capacityExceeded:
+                  summary: US2-4
+                  value:
+                    code: CAPACITY_EXCEEDED
+                    message: 'Capacité dépassée : la salle Atlas accueille au maximum 8 participants (9 demandés).'
+    get:
+      tags: [Réservations]
+      operationId: listReservations
+      summary: Consulter les réservations d'une salle pour une date (FR-009, FR-012)
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: Date consultée, ISO 8601 `YYYY-MM-DD`.
+          schema:
+            $ref: '#/components/schemas/Date'
+          example: '2027-01-15'
+      responses:
+        '200':
+          description: |
+            Réservations de la salle à cette date, triées par heure de début croissante
+            (FR-009, SC-004), chacune avec son numéro (FR-003 de 002). Les réservations
+            annulées n'y figurent plus (FR-007 de 002). Si la liste est vide, `message` est
+            présent (US3-2).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DayReservations'
+              examples:
+                plusieurs:
+                  summary: US3-1
+                  value:
+                    room: Atlas
+                    date: '2027-01-15'
+                    reservations:
+                      - { number: 3, room: Atlas, date: '2027-01-15', start: '09:00', end: '10:00', participants: 4 }
+                      - { number: 5, room: Atlas, date: '2027-01-15', start: '11:00', end: '12:30', participants: 6 }
+                      - { number: 1, room: Atlas, date: '2027-01-15', start: '14:00', end: '15:00', participants: 2 }
+                aucune:
+                  summary: US3-2
+                  value:
+                    room: Atlas
+                    date: '2027-01-20'
+                    reservations: []
+                    message: 'Aucune réservation pour la salle Atlas le 2027-01-20.'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          $ref: '#/components/responses/RoomNotFound'
+  /reservations/{number}:
+    delete:
+      tags: [Annulation]
+      operationId: cancelReservation
+      summary: Annuler une réservation à partir de son numéro (FR-004 à FR-010 de 002)
+      parameters:
+        - name: number
+          in: path
+          required: true
+          description: |
+            Numéro de réservation, en écriture décimale canonique (sans zéro initial, signe ni
+            espace). Toute autre écriture (`abc`, `007`, `0`, `-1`) ne désigne aucune réservation
+            et produit `RESERVATION_NOT_FOUND`.
+          schema:
+            type: string
+            minLength: 1
+          example: '1'
+      responses:
+        '200':
+          description: |
+            Annulation acceptée (FR-005, FR-006 de 002) : la réservation est supprimée et
+            renvoyée comme confirmation (numéro, salle, date, horaires, participants). Elle
+            disparaît immédiatement de la consultation et son créneau redevient réservable
+            (FR-007 de 002). Une réservation en cours (début passé, fin future) est annulable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+              example: { number: 1, room: Atlas, date: '2027-01-15', start: '10:00', end: '11:00', participants: 5 }
+        '404':
+          description: |
+            `RESERVATION_NOT_FOUND` — aucune réservation existante ne porte ce numéro : jamais
+            attribué, mal recopié ou réservation déjà annulée (FR-008 motif 1 de 002, US3-1,
+            US3-2). Le message est identique dans tous ces cas : il ne révèle pas si le numéro
+            a existé. Rien n'est modifié.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RESERVATION_NOT_FOUND
+                message: 'Réservation inconnue : aucune réservation ne porte ce numéro.'
+        '422':
+          description: |
+            `RESERVATION_ENDED` — la fin de la réservation est égale ou antérieure au moment de
+            la demande (FR-008 motif 2 de 002, US3-3, US3-4). La réservation est conservée et
+            reste visible dans la consultation. 422 comme `SLOT_IN_PAST` : règle métier,
+            réessayer échouera toujours.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RESERVATION_ENDED
+                message: 'Réservation terminée : une réservation déjà terminée ne peut plus être annulée.'
+  /reservations:
+    delete:
+      tags: [Annulation]
+      operationId: cancelReservationWithoutNumber
+      summary: Demande d'annulation sans numéro (FR-009 de 002)
+      description: |
+        Une demande d'annulation sans numéro (`DELETE /reservations` ou
+        `DELETE /reservations/`) est illisible : elle est rejetée avant tout motif de FR-008
+        de 002 et rien n'est modifié.
+      responses:
+        '400':
+          description: |
+            `INVALID_REQUEST` — numéro de réservation absent ou vide (FR-009 de 002, US3-5).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVALID_REQUEST
+                message: "Requête invalide : le numéro de réservation est obligatoire (DELETE /reservations/{numéro})."
+components:
+  parameters:
+    RoomName:
+      name: roomName
+      in: path
+      required: true
+      description: |
+        Nom exact de la salle (sensible à la casse), encodé en pourcentage dans l'URL
+        (ex. `Bor%C3%A9e` pour « Borée »).
+      schema:
+        type: string
+        minLength: 1
+      example: Atlas
+  responses:
+    RoomNotFound:
+      description: |
+        `ROOM_NOT_FOUND` — la salle désignée par le chemin n'existe pas (FR-005, US2-6, US3-4).
+        404 car c'est la ressource parente qui est introuvable. Ce motif est prioritaire
+        sur tous les autres motifs métier (FR-007).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: ROOM_NOT_FOUND
+            message: 'Salle inconnue : « Zéphyr ».'
+    InvalidRequest:
+      description: |
+        `INVALID_REQUEST` — la requête ne peut pas être lue : corps non JSON, champ absent ou
+        de mauvais type, date inexistante ou mal formée, heure mal formée (`25:00`, `24:00`,
+        `9:00`), paramètre `date` absent ou illisible (FR-012, US2-12). Rejetée avant tout motif
+        de FR-007, salle inconnue comprise ; aucune réservation n'est créée.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INVALID_REQUEST
+            message: "Requête invalide : le champ « start » doit être une heure au format HH:MM."
+  schemas:
+    Date:
+      type: string
+      description: Date calendaire ISO 8601 `YYYY-MM-DD` ; doit exister (pas de 2027-02-30).
+      pattern: '^\d{4}-\d{2}-\d{2}$'
+      examples: ['2027-01-15']
+    Time:
+      type: string
+      description: |
+        Heure `HH:MM` sur 24 h (00:00 à 23:59). Une heure bien formée mais non alignée
+        (ex. `10:45`) est lisible et produit `MISALIGNED_TIMES`, pas `INVALID_REQUEST`.
+      pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+      examples: ['10:00', '14:30']
+    BookingRequest:
+      type: object
+      required: [date, start, end, participants]
+      properties:
+        date:
+          $ref: '#/components/schemas/Date'
+        start:
+          $ref: '#/components/schemas/Time'
+        end:
+          $ref: '#/components/schemas/Time'
+        participants:
+          type: number
+          description: |
+            Nombre de participants. Doit être un entier strictement positif et ne pas dépasser
+            la capacité de la salle. Un nombre non entier, nul ou négatif produit
+            `INVALID_PARTICIPANTS` (422) ; une valeur non numérique produit `INVALID_REQUEST` (400).
+          examples: [5]
+    Reservation:
+      type: object
+      required: [number, room, date, start, end, participants]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+          description: |
+            Numéro de réservation (FR-001 de 002) : unique toutes salles confondues, jamais
+            réattribué, à utiliser pour annuler (`DELETE /reservations/{number}`).
+        room:
+          type: string
+          description: Nom de la salle réservée.
+        date:
+          $ref: '#/components/schemas/Date'
+        start:
+          $ref: '#/components/schemas/Time'
+        end:
+          $ref: '#/components/schemas/Time'
+        participants:
+          type: integer
+          minimum: 1
+    DayReservations:
+      type: object
+      required: [room, date, reservations]
+      properties:
+        room:
+          type: string
+        date:
+          $ref: '#/components/schemas/Date'
+        reservations:
+          type: array
+          description: Triées par `start` croissant.
+          items:
+            $ref: '#/components/schemas/Reservation'
+        message:
+          type: string
+          description: Présent uniquement si `reservations` est vide (US3-2).
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Identifiant stable du motif, destiné aux machines.
+          enum:
+            - INVALID_REQUEST
+            - ROOM_NOT_FOUND
+            - INVALID_SLOT
+            - MISALIGNED_TIMES
+            - INVALID_PARTICIPANTS
+            - SLOT_IN_PAST
+            - CAPACITY_EXCEEDED
+            - SLOT_ALREADY_BOOKED
+            - RESERVATION_NOT_FOUND
+            - RESERVATION_ENDED
+        message:
+          type: string
+          description: Explication en français, destinée à l'humain ; peut évoluer.
