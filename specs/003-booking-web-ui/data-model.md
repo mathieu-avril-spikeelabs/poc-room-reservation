@@ -106,6 +106,7 @@ transitions marquées « → effet ».
 |-----------|------------------|---------|-----------|
 | `roomsLoaded(rooms)` | `rooms = ready` ; `room = rooms[0]?.name ?? null` ; `day = loading`, `daySeq += 1` | charger la journée | FR-001, FR-002 |
 | `roomsUnreachable` | `rooms = unreachable` ; `day` non affichée | — (bouton « Réessayer » → recharger les salles) | US4-9, FR-011 |
+| `roomsRetry` | `rooms = loading` | recharger les salles | US4-9, FR-011, plan.md P4 |
 | `roomSelected(name)` / `dateSelected(date)` | met à jour `room`/`date` ; `message = null` ; `confirmCancel = null` ; `day = loading`, `daySeq += 1` ; `form` **conservé** | charger la journée | FR-004, FR-012, US1-5 |
 | `dayLoaded(seq, list)` | si `seq == daySeq` : `day = loaded` ; sinon ignoré | — | FR-004, cas limite |
 | `dayRefused(seq, message)` / `dayUnreachable(seq)` | si `seq == daySeq` : `day = refused` / `unreachable` (avec `afterAction` hérité de la demande) | — | FR-011, SC-005 |

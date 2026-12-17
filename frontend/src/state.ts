@@ -2,9 +2,8 @@
  * État de l'écran et réducteur pur (research.md W4, data-model.md §3, plan.md D4).
  *
  * `reduce` ne lit ni horloge, ni réseau, ni DOM ; le composant `App` déclenche les effets.
- * Il accepte tous les événements de data-model.md §3 sans jamais lever d'exception. Un événement
- * dont la story n'est pas encore livrée renvoie l'état inchangé (tasks.md « Main reste
- * livrable à chaque point de contrôle »).
+ * Il accepte tous les événements de data-model.md §3 sans jamais lever d'exception ; le `switch`
+ * est exhaustif (vérifié par `tsc`).
  */
 import type { Reservation, Room } from "./api";
 
@@ -50,6 +49,7 @@ export type ScreenState = {
 export type ScreenEvent =
   | { type: "roomsLoaded"; rooms: Room[] }
   | { type: "roomsUnreachable" }
+  | { type: "roomsRetry" }
   | { type: "roomSelected"; name: string }
   | { type: "dateSelected"; date: string }
   | { type: "dayLoaded"; seq: number; reservations: Reservation[] }
@@ -88,10 +88,7 @@ function requestDay(state: ScreenState, afterAction = false): ScreenState {
   return { ...state, day: { status: "loading", afterAction }, daySeq: state.daySeq + 1 };
 }
 
-/**
- * Transition pure (data-model.md §3). Les événements des stories pas encore livrées renvoient
- * l'état inchangé.
- */
+/** Transition pure (data-model.md §3). */
 export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
   switch (event.type) {
     // FR-001, FR-002 : la première salle de la liste est choisie (aucune si la liste est vide).
@@ -101,6 +98,11 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
         rooms: { status: "ready", rooms: event.rooms },
         room: event.rooms[0]?.name ?? null,
       });
+    // US4-9, FR-011 : ni liste vide trompeuse ni journée ; « Réessayer » recharge les salles (P4).
+    case "roomsUnreachable":
+      return { ...state, rooms: { status: "unreachable" } };
+    case "roomsRetry":
+      return state.rooms.status === "unreachable" ? { ...state, rooms: { status: "loading" } } : state;
     // FR-004, FR-012, US1-5 : le changement de choix efface le message, garde la saisie.
     case "roomSelected":
       return requestDay({ ...state, room: event.name, message: null, confirmCancel: null });
@@ -111,6 +113,19 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
       return event.seq === state.daySeq
         ? { ...state, day: { status: "loaded", reservations: event.reservations } }
         : state;
+    // P1, FR-010 : refus d'une consultation, motif du système affiché dans la zone de la journée.
+    case "dayRefused":
+      return event.seq === state.daySeq
+        ? { ...state, day: { status: "refused", message: event.message } }
+        : state;
+    // FR-011, CL7 : `afterAction` hérité de la demande en cours (« vue non mise à jour »).
+    case "dayUnreachable":
+      return event.seq === state.daySeq
+        ? { ...state, day: { status: "unreachable", afterAction: afterAction(state) } }
+        : state;
+    // FR-011 : « Réessayer » relance la lecture de la journée.
+    case "dayRetry":
+      return requestDay(state, afterAction(state));
     // FR-006 : saisie en cours, sans aucune validation côté client (FR-010).
     case "fieldChanged":
       return { ...state, form: { ...state.form, [event.field]: event.value } };
@@ -130,12 +145,16 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
         },
         true,
       );
-    // FR-013, provisoire jusqu'à US4 : la demande n'est plus en cours, les contrôles sont
-    // réactivés ; saisie et journée inchangées, motif et message d'indisponibilité pas encore
-    // affichés (tasks.md « Livraison incrémentale »).
+    // FR-009, FR-011, FR-013 : la demande est levée, le motif ou l'indisponibilité est affiché ;
+    // saisie et journée inchangées.
     case "bookRefused":
+      return state.pending?.action === "book"
+        ? { ...state, pending: null, message: { kind: "refused", message: event.message } }
+        : state;
     case "bookUnreachable":
-      return state.pending?.action === "book" ? { ...state, pending: null } : state;
+      return state.pending?.action === "book"
+        ? { ...state, pending: null, message: { kind: "unreachable", action: "book" } }
+        : state;
     // FR-007, US3-1 : panneau de confirmation, refusé pendant une demande (FR-013).
     case "cancelRequested":
       return state.pending === null
@@ -163,13 +182,30 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
         },
         true,
       );
-    // FR-013, provisoire jusqu'à US4 : la demande est levée, contrôles réactivés ; panneau déjà
-    // fermé, ligne conservée, ni motif ni message (tasks.md « Livraison incrémentale »).
+    // FR-009, FR-011, US4-6, US4-7 : la demande est levée, le motif ou l'indisponibilité est
+    // affiché ; panneau déjà fermé, ligne conservée.
     case "cancelRefused":
+      return state.pending?.action === "cancel"
+        ? { ...state, pending: null, message: { kind: "refused", message: event.message } }
+        : state;
     case "cancelUnreachable":
-      return state.pending?.action === "cancel" ? { ...state, pending: null } : state;
-    // Les autres événements : livrés par US4.
+      return state.pending?.action === "cancel"
+        ? { ...state, pending: null, message: { kind: "unreachable", action: "cancel" } }
+        : state;
     default:
-      return state;
+      return unhandled(event, state);
   }
+}
+
+/** La demande de journée en cours (ou en échec) suit-elle une action acceptée ? (CL7) */
+function afterAction(state: ScreenState): boolean {
+  return (
+    (state.day.status === "loading" || state.day.status === "unreachable") &&
+    state.day.afterAction
+  );
+}
+
+/** `tsc` refuse l'appel si un événement n'est pas traité ; à l'exécution, état inchangé. */
+function unhandled(_event: never, state: ScreenState): ScreenState {
+  return state;
 }
