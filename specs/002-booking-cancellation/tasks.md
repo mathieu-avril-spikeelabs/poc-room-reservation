@@ -129,9 +129,9 @@ numéro.
 Ces trois tests sont des **garde-fous** au niveau du domaine : le recopiage du numéro est en
 place depuis T006 ; ils fixent le comportement attendu de FR-001 à FR-003 dans le domaine.
 
-- [ ] T011 [US1] Créer le sous-module `mod f002` (avec `use super::*;`) à la fin de `backend/src/domain/tests.rs`, puis y ajouter `f002::us1_1_confirmation_porte_le_numero` dans `backend/src/domain/tests.rs` : Atlas 2027-01-15 10:00–11:00, 5 participants, `number` = 1, horloge par défaut → `Ok(Reservation { number: 1, … })` reprenant salle, date, horaires et participants (US1-1, FR-001, FR-002)
-- [ ] T012 [US1] Ajouter `f002::us1_5_refus_sans_numero` dans `backend/src/domain/tests.rs` : réservation existante Atlas 10:00–11:00 ; même créneau demandé avec `number` = 2 → `Err(Refusal::SlotAlreadyBooked)`, `Refusal` ne portant aucun numéro (US1-5, FR-002, CL9)
-- [ ] T013 [US1] Ajouter `f002::us1_3_consultation_avec_numeros` dans `backend/src/domain/tests.rs` : existants n° 1 Atlas 14:00–15:00 puis n° 2 Atlas 09:00–10:00 → `reservations_for_day` renvoie `[n° 2 09:00, n° 1 14:00]`, chacun avec heure de début, heure de fin, participants et numéro (US1-3, FR-003)
+- [X] T011 [US1] Créer le sous-module `mod f002` (avec `use super::*;`) à la fin de `backend/src/domain/tests.rs`, puis y ajouter `f002::us1_1_confirmation_porte_le_numero` dans `backend/src/domain/tests.rs` : Atlas 2027-01-15 10:00–11:00, 5 participants, `number` = 1, horloge par défaut → `Ok(Reservation { number: 1, … })` reprenant salle, date, horaires et participants (US1-1, FR-001, FR-002)
+- [X] T012 [US1] Ajouter `f002::us1_5_refus_sans_numero` dans `backend/src/domain/tests.rs` : réservation existante Atlas 10:00–11:00 ; même créneau demandé avec `number` = 2 → `Err(Refusal::SlotAlreadyBooked)`, `Refusal` ne portant aucun numéro (US1-5, FR-002, CL9)
+- [X] T013 [US1] Ajouter `f002::us1_3_consultation_avec_numeros` dans `backend/src/domain/tests.rs` : existants n° 1 Atlas 14:00–15:00 puis n° 2 Atlas 09:00–10:00 → `reservations_for_day` renvoie `[n° 2 09:00, n° 1 14:00]`, chacun avec heure de début, heure de fin, participants et numéro (US1-3, FR-003)
 
 ### Tests d'API de la User Story 1 (écrits AVANT l'implémentation) ⚠️
 

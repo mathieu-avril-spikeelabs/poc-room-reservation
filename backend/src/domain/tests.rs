@@ -453,3 +453,50 @@ fn us3_4_consultation_salle_inconnue() {
         Err(Refusal::RoomNotFound("Zéphyr".to_string()))
     );
 }
+
+// ---------------------------------------------------------------------------
+// specs/002-booking-cancellation : numéro et annulation d'une réservation
+// ---------------------------------------------------------------------------
+
+/// Tests de la fonctionnalité 002, regroupés pour ne pas être confondus avec ceux de 001
+/// (tasks.md, « Regroupement des tests de 002 »).
+mod f002 {
+    use super::*;
+
+    // User Story 1 : recevoir et retrouver le numéro de sa réservation
+
+    /// US1-1, FR-001, FR-002 : la réservation acceptée porte le numéro fourni, avec la salle,
+    /// la date, les horaires et les participants de la demande.
+    #[test]
+    fn us1_1_confirmation_porte_le_numero() {
+        let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5);
+        assert_eq!(
+            validate_booking(&demande, &rooms(), &[], now_default(), 1),
+            Ok(resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5))
+        );
+    }
+
+    /// US1-5, FR-002, CL9 : un refus n'indique aucun numéro (`Refusal` n'en porte pas).
+    #[test]
+    fn us1_5_refus_sans_numero() {
+        let existantes = vec![resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+        let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5);
+        assert_eq!(
+            validate_booking(&demande, &rooms(), &existantes, now_default(), 2),
+            Err(Refusal::SlotAlreadyBooked)
+        );
+    }
+
+    /// US1-3, FR-003 : la consultation restitue chaque réservation avec son numéro, triée par
+    /// heure de début.
+    #[test]
+    fn us1_3_consultation_avec_numeros() {
+        let n1 = resa(1, "Atlas", d(2027, 1, 15), h(14, 0), h(15, 0), 3);
+        let n2 = resa(2, "Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 4);
+        let existantes = vec![n1.clone(), n2.clone()];
+        assert_eq!(
+            reservations_for_day(&rooms(), &existantes, "Atlas", d(2027, 1, 15)),
+            Ok(vec![n2, n1])
+        );
+    }
+}
