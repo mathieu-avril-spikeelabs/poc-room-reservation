@@ -960,3 +960,55 @@ mod f002 {
         assert_eq!(apres, avant);
     }
 }
+
+/// Robustesse : un verrou du stockage empoisonné par une panique antérieure ne doit pas
+/// rendre toute l'API inutilisable (bilan de la fonctionnalité 002, phase 4).
+mod robustesse {
+    use super::*;
+
+    /// Stockage dont le verrou a été empoisonné par une panique survenue pendant qu'il
+    /// était tenu, comme lors d'un bug dans un gestionnaire.
+    fn store_empoisonne() -> Mutex<Store> {
+        let store = Mutex::new(Store::default());
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _garde = store.lock().expect("verrou neuf");
+            panic!("panique volontaire pendant que le verrou est tenu");
+        }));
+        assert!(store.is_poisoned(), "le verrou doit être empoisonné");
+        store
+    }
+
+    fn app_verrou_empoisonne() -> Router {
+        router(AppState {
+            rooms: vec![Room {
+                name: "Atlas".to_string(),
+                capacity: 8,
+            }],
+            store: store_empoisonne(),
+            now: horloge_defaut,
+        })
+    }
+
+    #[tokio::test]
+    async fn verrou_empoisonne_l_api_repond_toujours() {
+        let app = app_verrou_empoisonne();
+
+        let (statut, corps) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+        assert_eq!(statut, StatusCode::OK, "consultation : {corps}");
+
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            r#"{"date":"2027-01-15","start":"10:00","end":"11:00","participants":5}"#,
+        )
+        .await;
+        assert_eq!(statut, StatusCode::CREATED, "réservation : {corps}");
+        assert_eq!(corps["number"], 1);
+
+        let requete = Request::delete("/reservations/1")
+            .body(Body::empty())
+            .expect("requête valide");
+        let (statut, corps) = lire(&app, requete).await;
+        assert_eq!(statut, StatusCode::OK, "annulation : {corps}");
+    }
+}

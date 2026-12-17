@@ -13,7 +13,7 @@
 //! schéma : demande sans numéro rejetée en `400` (FR-009), puis décision confiée à
 //! [`validate_cancellation`] (FR-008).
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::{
     Json, Router,
@@ -42,6 +42,16 @@ pub struct AppState {
     pub store: Mutex<Store>,
     /// Horloge injectée : lue une fois par requête de réservation (research.md R9).
     pub now: fn() -> NaiveDateTime,
+}
+
+/// Prend le verrou du stockage, même s'il a été empoisonné par une panique antérieure.
+///
+/// Chaque opération modifie le stockage en une seule étape non interruptible (ajout ou
+/// retrait d'une réservation, puis mise à jour du compteur), donc son contenu reste
+/// cohérent après une panique : récupérer le verrou évite qu'un seul bug rende toute
+/// l'API inutilisable (bilan de la fonctionnalité 002, phase 4).
+fn lock_store(state: &AppState) -> MutexGuard<'_, Store> {
+    state.store.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Stockage en mémoire des réservations et du compteur de numéros
@@ -93,7 +103,7 @@ async fn create_reservation(
         Err(error) => return error.into_response(),
     };
     let now = (state.now)();
-    let mut store = state.store.lock().expect("verrou du stockage");
+    let mut store = lock_store(&state);
     // Numéro proposé au domaine : le suivant du dernier attribué (FR-001, research.md N2).
     let number = store.last_number + 1;
     match validate_booking(&request, &state.rooms, &store.reservations, now, number) {
@@ -130,7 +140,7 @@ async fn list_reservations(
         )
         .into_response();
     };
-    let store = state.store.lock().expect("verrou du stockage");
+    let store = lock_store(&state);
     match reservations_for_day(&state.rooms, &store.reservations, &room, date) {
         Ok(day) => {
             let date = date.format("%Y-%m-%d").to_string();
@@ -168,7 +178,7 @@ async fn cancel_reservation(
         return ApiError::from(CancellationRefusal::UnknownReservation).into_response();
     };
     let now = (state.now)();
-    let mut store = state.store.lock().expect("verrou du stockage");
+    let mut store = lock_store(&state);
     match validate_cancellation(number, &store.reservations, now) {
         Ok(position) => {
             let reservation = store.reservations.remove(position);
