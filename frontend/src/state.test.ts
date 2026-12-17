@@ -184,4 +184,59 @@ describe("f003 — state", () => {
     expect(unreachable).toEqual({ ...again, pending: null });
     expect(unreachable.form).toEqual({ start: "10:30", end: "11:30", participants: "3" });
   });
+
+  it("US3-1, US3-2, FR-007 : renoncer à annuler", () => {
+    let state = reduce(initial("2027-01-15"), { type: "roomsLoaded", rooms });
+    state = reduce(state, { type: "dayLoaded", seq: state.daySeq, reservations: [reservation] });
+    state = { ...state, message: { kind: "booked", reservation } };
+    const requested = reduce(state, { type: "cancelRequested", reservation });
+    expect(requested.confirmCancel).toEqual(reservation);
+    expect(requested.message).toBeNull();
+    const abandoned = reduce(requested, { type: "cancelAbandoned" });
+    expect(abandoned.confirmCancel).toBeNull();
+    expect(abandoned.pending).toBeNull();
+    expect(abandoned.day).toEqual(state.day);
+
+    const busy: ScreenState = { ...state, pending: { action: "book" } };
+    expect(reduce(busy, { type: "cancelRequested", reservation })).toBe(busy);
+  });
+
+  it("US3-3, FR-008, W9 : annulation acceptée", () => {
+    let state = reduce(initial("2027-01-15"), { type: "roomsLoaded", rooms });
+    state = reduce(state, { type: "dayLoaded", seq: state.daySeq, reservations: [reservation] });
+    const requested = reduce(state, { type: "cancelRequested", reservation });
+    const confirmed = reduce(requested, { type: "cancelConfirmed" });
+    expect(confirmed.pending).toEqual({ action: "cancel", number: 7 });
+    expect(confirmed.confirmCancel).toBeNull();
+
+    const accepted = reduce(confirmed, { type: "cancelAccepted", reservation });
+    expect(accepted.pending).toBeNull();
+    expect(accepted.message).toEqual({ kind: "cancelled", reservation });
+    expect(accepted.day).toEqual({ status: "loading", afterAction: true });
+    expect(accepted.daySeq).toBe(confirmed.daySeq + 1);
+  });
+
+  it("FR-013 : refus ou panne d'annulation : contrôles réactivés", () => {
+    let state = reduce(initial("2027-01-15"), { type: "roomsLoaded", rooms });
+    state = reduce(state, { type: "dayLoaded", seq: state.daySeq, reservations: [reservation] });
+    state = reduce(state, { type: "fieldChanged", field: "start", value: "10:30" });
+    const requested = reduce(state, { type: "cancelRequested", reservation });
+    const confirmed = reduce(requested, { type: "cancelConfirmed" });
+
+    // Provisoire jusqu'à US4 : seule la demande en cours est levée (panneau fermé, ligne
+    // conservée, saisie conservée, ni motif ni message).
+    const refused = reduce(confirmed, { type: "cancelRefused", message: "Réservation terminée" });
+    expect(refused).toEqual({ ...confirmed, pending: null });
+    expect(refused.confirmCancel).toBeNull();
+    expect(refused.message).toBeNull();
+    expect(refused.day).toEqual(state.day);
+    expect(refused.form).toEqual(state.form);
+
+    const again = reduce(reduce(refused, { type: "cancelRequested", reservation }), {
+      type: "cancelConfirmed",
+    });
+    expect(again.pending).toEqual({ action: "cancel", number: 7 });
+    const unreachable = reduce(again, { type: "cancelUnreachable" });
+    expect(unreachable).toEqual({ ...again, pending: null });
+  });
 });

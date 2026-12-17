@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Api, ApiResult, Reservation, Room } from "./api";
-import { formatBooked } from "./messages";
+import { formatBooked, formatCancelled } from "./messages";
 
 const TODAY = "2027-01-15";
 
@@ -34,6 +34,7 @@ function deferred() {
 function fakeApi(
   days: Record<string, Reservation[] | Promise<DayResult>> = {},
   bookImpl: Api["book"] = async () => ({ kind: "unreachable" }),
+  cancelImpl: Api["cancel"] = async () => ({ kind: "unreachable" }),
 ) {
   const listDay = vi.fn((room: string, date: string): Promise<DayResult> => {
     const day = days[`${room} ${date}`];
@@ -41,13 +42,14 @@ function fakeApi(
     return Promise.resolve({ kind: "ok", value: day ?? [] });
   });
   const book = vi.fn(bookImpl);
+  const cancel = vi.fn(cancelImpl);
   const api: Api = {
     listRooms: async () => ({ kind: "ok", value: rooms }),
     listDay,
     book,
-    cancel: async () => ({ kind: "unreachable" }),
+    cancel,
   };
-  return { api, listDay, book };
+  return { api, listDay, book, cancel };
 }
 
 /** Sélectionne une valeur dans une liste ou un champ trouvé par son libellé. */
@@ -305,5 +307,58 @@ describe("f003 — App", () => {
       expect((screen.getByLabelText(label) as HTMLInputElement).disabled).toBe(false);
     }
     expect(book).toHaveBeenCalledTimes(1);
+  });
+
+  it("US3-1, US3-2, FR-007, W8 : confirmation puis renoncement, aucun appel", async () => {
+    const { api, cancel } = fakeApi({ [`Atlas ${TODAY}`]: [resa(7, "10:00", "11:00")] });
+    renderApp(api);
+    await screen.findByRole("table");
+    const ask = screen.getByRole("button", { name: "Annuler la réservation n° 7" });
+    expect(ask.textContent).toBe("Annuler");
+
+    fireEvent.click(ask);
+    const panel = screen.getByRole("group", {
+      name: "Annuler la réservation n° 7 (10:00–11:00) ?",
+    });
+    expect(within(panel).getByRole("button", { name: "Confirmer l'annulation" })).toBeTruthy();
+    const giveUp = within(panel).getByRole("button", { name: "Renoncer" });
+    expect(document.activeElement).toBe(giveUp);
+    fireEvent.click(giveUp);
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(tableRows().map((r) => r[0])).toEqual(["7"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Annuler la réservation n° 7" }));
+    const reopened = screen.getByRole("group", { name: /^Annuler la réservation n° 7/ });
+    fireEvent.keyDown(reopened, { key: "Escape" });
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(tableRows().map((r) => r[0])).toEqual(["7"]);
+  });
+
+  it("US3-3, US3-4, SC-003 : annulation acceptée, confirmation et vue relue", async () => {
+    const kept = resa(6, "09:00", "10:00");
+    const target = resa(7, "10:00", "11:00", { participants: 3 });
+    const days: Record<string, Reservation[]> = { [`Atlas ${TODAY}`]: [kept, target] };
+    const { api, listDay, cancel } = fakeApi(days, undefined, async () => {
+      days[`Atlas ${TODAY}`] = [kept];
+      return { kind: "ok", value: target };
+    });
+    renderApp(api);
+    await screen.findByRole("table");
+    expect(tableRows().map((r) => r[1])).toEqual(["09:00", "10:00"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Annuler la réservation n° 7" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer l'annulation" }));
+
+    const confirmation = await screen.findByText(formatCancelled(target));
+    expect(confirmation.getAttribute("role")).toBe("status");
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledWith(7);
+    await screen.findByRole("table");
+    await act(async () => {});
+    expect(listDay).toHaveBeenCalledTimes(2);
+    expect(tableRows().map((r) => r[1])).toEqual(["09:00"]);
+    expect(screen.queryByRole("group")).toBeNull();
   });
 });

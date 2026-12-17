@@ -2,8 +2,9 @@
  * Composants d'affichage de l'écran (contracts/ui.md). Ils ne lisent que leurs propriétés ;
  * les libellés visibles et rôles ARIA sont ceux du contrat de l'interface (FR-014).
  */
-import type { Room } from "./api";
-import { formatBooked } from "./messages";
+import { useEffect, useRef } from "react";
+import type { Reservation, Room } from "./api";
+import { formatBooked, formatCancelled } from "./messages";
 import { halfHourSlots } from "./slots";
 import type {
   ActionMessage as ActionMessageState,
@@ -51,24 +52,31 @@ export function RoomDayPicker({ rooms, room, date, disabled, onRoom, onDate }: R
   );
 }
 
-type DayViewProps = { room: string; date: string; day: DayViewState };
+type DayViewProps = {
+  room: string;
+  date: string;
+  day: DayViewState;
+  /** Toute demande en cours désactive les boutons d'annulation (FR-013, plan.md P3). */
+  disabled: boolean;
+  onCancel: (reservation: Reservation) => void;
+};
 
 /**
  * Journée d'une salle (FR-004, FR-005, contracts/ui.md §1–§2) : réservations dans l'ordre fourni
  * par le système (SC-006), état de chargement distinct de la journée vide.
  */
-export function DayView({ room, date, day }: DayViewProps) {
+export function DayView({ room, date, day, disabled, onCancel }: DayViewProps) {
   return (
     <section>
       <h2>
         Réservations du {date} — {room}
       </h2>
-      <DayContent day={day} />
+      <DayContent day={day} disabled={disabled} onCancel={onCancel} />
     </section>
   );
 }
 
-function DayContent({ day }: { day: DayViewState }) {
+function DayContent({ day, disabled, onCancel }: Omit<DayViewProps, "room" | "date">) {
   switch (day.status) {
     case "loading":
       return <p role="status">Chargement…</p>;
@@ -84,6 +92,7 @@ function DayContent({ day }: { day: DayViewState }) {
               <th scope="col">Début</th>
               <th scope="col">Fin</th>
               <th scope="col">Participants</th>
+              <th scope="col">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -93,6 +102,17 @@ function DayContent({ day }: { day: DayViewState }) {
                 <td>{r.start}</td>
                 <td>{r.end}</td>
                 <td>{r.participants}</td>
+                <td>
+                  {/* FR-007, CL8 : proposé pour toute réservation affichée, le système décide. */}
+                  <button
+                    type="button"
+                    aria-label={`Annuler la réservation n° ${r.number}`}
+                    disabled={disabled}
+                    onClick={() => onCancel(r)}
+                  >
+                    Annuler
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -102,6 +122,48 @@ function DayContent({ day }: { day: DayViewState }) {
       // `refused` et `unreachable` : livrés par US4, pas encore produits par le réducteur.
       return null;
   }
+}
+
+type CancelConfirmationProps = {
+  reservation: Reservation;
+  onConfirm: () => void;
+  onAbandon: () => void;
+};
+
+/**
+ * Panneau de confirmation d'annulation en ligne (FR-007, research.md W8, contracts/ui.md §1) :
+ * focus initial sur « Renoncer », `Échap` équivaut à « Renoncer ».
+ */
+export function CancelConfirmation({
+  reservation: r,
+  onConfirm,
+  onAbandon,
+}: CancelConfirmationProps) {
+  const abandon = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    abandon.current?.focus();
+  }, []);
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: contracts/ui.md §1 impose `<div role="group">`.
+    <div
+      role="group"
+      aria-labelledby="cancel-question"
+      className="confirm-cancel"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onAbandon();
+      }}
+    >
+      <p id="cancel-question">
+        Annuler la réservation n° {r.number} ({r.start}–{r.end}) ?
+      </p>
+      <button type="button" onClick={onConfirm}>
+        Confirmer l'annulation
+      </button>
+      <button type="button" ref={abandon} onClick={onAbandon}>
+        Renoncer
+      </button>
+    </div>
+  );
 }
 
 type BookingFormProps = {
@@ -187,8 +249,10 @@ export function ActionMessage({ message }: { message: ActionMessageState | null 
   switch (message.kind) {
     case "booked":
       return <div role="status">{formatBooked(message.reservation)}</div>;
+    case "cancelled":
+      return <div role="status">{formatCancelled(message.reservation)}</div>;
     default:
-      // `cancelled` (US3), `refused` et `unreachable` (US4) : pas encore produits par le réducteur.
+      // `refused` et `unreachable` (US4) : pas encore produits par le réducteur.
       return null;
   }
 }

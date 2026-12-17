@@ -136,7 +136,39 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
     case "bookRefused":
     case "bookUnreachable":
       return state.pending?.action === "book" ? { ...state, pending: null } : state;
-    // Les autres événements : livrés par US3 et US4.
+    // FR-007, US3-1 : panneau de confirmation, refusé pendant une demande (FR-013).
+    case "cancelRequested":
+      return state.pending === null
+        ? { ...state, confirmCancel: event.reservation, message: null }
+        : state;
+    // US3-2 : renoncer ferme le panneau, rien n'est envoyé.
+    case "cancelAbandoned":
+      return { ...state, confirmCancel: null };
+    // FR-007, FR-013 : la demande d'annulation part pour la réservation du panneau.
+    case "cancelConfirmed":
+      return state.pending === null && state.confirmCancel !== null
+        ? {
+            ...state,
+            pending: { action: "cancel", number: state.confirmCancel.number },
+            confirmCancel: null,
+          }
+        : state;
+    // FR-008, W9 : confirmation et journée relue.
+    case "cancelAccepted":
+      return requestDay(
+        {
+          ...state,
+          pending: null,
+          message: { kind: "cancelled", reservation: event.reservation },
+        },
+        true,
+      );
+    // FR-013, provisoire jusqu'à US4 : la demande est levée, contrôles réactivés ; panneau déjà
+    // fermé, ligne conservée, ni motif ni message (tasks.md « Livraison incrémentale »).
+    case "cancelRefused":
+    case "cancelUnreachable":
+      return state.pending?.action === "cancel" ? { ...state, pending: null } : state;
+    // Les autres événements : livrés par US4.
     default:
       return state;
   }
