@@ -8,9 +8,9 @@ Application de réservation de salles développée en Spec-Driven Development av
 
 ## Structure
 - `backend/` : API REST en Rust (axum), membre du workspace Cargo défini dans le `Cargo.toml` racine.
-- `frontend/` : application React + TypeScript (choix technique arrêté le 2026-12-17), servie par Vite en développement ; elle joint l'API par le proxy `/api` du serveur Vite.
+- `frontend/` : application React + TypeScript (choix technique arrêté le 2026-12-17), servie par Vite en développement ; elle joint l'API par le proxy `/api` du serveur Vite. Prérequis : Node.js 22 LTS ou plus récent, avec npm (voir `frontend/README.md`).
 - `specs/` et `.specify/` : communs à tout le projet.
-- `contracts/openapi.yaml` : contrat de référence de l'API, source unique de vérité pour le back-end et le front-end.
+- `contracts/openapi.yaml` : contrat de référence de l'API, source unique de vérité pour le back-end et le front-end (version `1.2.0` depuis 003, qui ajoute `GET /rooms`).
 
 ## Contrat d'API
 - Toute fonctionnalité qui modifie l'API met à jour `contracts/openapi.yaml` (version sémantique de `info.version`, entrée dans l'historique de la description) au lieu de créer un nouveau contrat complet.
