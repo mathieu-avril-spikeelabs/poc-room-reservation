@@ -35,6 +35,10 @@ pub struct BookingRequest {
 /// dans une même salle à une même date) sont donc garantis par la fonction de décision.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reservation {
+    /// Numéro de réservation (specs/002-booking-cancellation, FR-001, data-model.md
+    /// `Reservation.number`) : unique toutes salles confondues, fixé à l'acceptation et jamais
+    /// modifié ni réattribué.
+    pub number: u64,
     pub room: String,
     pub date: NaiveDate,
     pub start: NaiveTime,
@@ -81,11 +85,16 @@ pub enum Refusal {
 /// 5. fin du créneau postérieure à `now` ;
 /// 6. participants ≤ capacité ;
 /// 7. aucun chevauchement dans la même salle à la même date.
+///
+/// `number` est le numéro à attribuer si la demande est acceptée ; il est recopié tel quel dans
+/// la réservation renvoyée. Un refus ne porte aucun numéro (specs/002-booking-cancellation,
+/// FR-001, FR-002, data-model.md §2).
 pub fn validate_booking(
     request: &BookingRequest,
     rooms: &[Room],
     existing: &[Reservation],
     now: NaiveDateTime,
+    number: u64,
 ) -> Result<Reservation, Refusal> {
     // 1. Salle connue (comparaison exacte, sensible à la casse).
     let Some(room) = rooms.iter().find(|r| r.name == request.room) else {
@@ -137,6 +146,7 @@ pub fn validate_booking(
     }
 
     Ok(Reservation {
+        number,
         room: request.room.clone(),
         date: request.date,
         start: request.start,
@@ -164,6 +174,43 @@ pub fn reservations_for_day(
         .collect();
     day.sort_by_key(|r| r.start);
     Ok(day)
+}
+
+/// Motif de refus d'une demande d'annulation (specs/002-booking-cancellation, FR-008,
+/// data-model.md `CancellationRefusal`, research.md N3).
+///
+/// Énumération distincte de [`Refusal`] ; les variantes sont déclarées dans l'ordre de priorité
+/// de FR-008 et seule la première règle enfreinte est signalée :
+///
+/// 1. `UnknownReservation` — aucune réservation de ce numéro (jamais attribué, mal recopié ou
+///    déjà annulé) ; ne porte pas le numéro, pour ne pas révéler s'il a existé ;
+/// 2. `ReservationEnded` — réservation terminée au moment de la demande.
+///
+/// La demande sans numéro (FR-009) n'est **pas** une variante : elle est rejetée par la couche
+/// API avant tout appel au domaine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CancellationRefusal {
+    UnknownReservation,
+    ReservationEnded,
+}
+
+/// Décide d'une demande d'annulation (specs/002-booking-cancellation, FR-005, FR-008,
+/// data-model.md §2).
+///
+/// Fonction pure : renvoie la position dans `existing` de la réservation à supprimer, ou un
+/// seul motif, sans rien modifier. Règles évaluées dans l'ordre :
+///
+/// 1. une réservation de `existing` porte le numéro `number` ;
+/// 2. sa fin est postérieure à `now` (une réservation en cours est annulable).
+// Squelette (tâche T007) : paramètres pas encore lus ; l'autorisation est retirée quand les
+// règles sont implémentées (T034, T051).
+#[allow(unused_variables)]
+pub fn validate_cancellation(
+    number: u64,
+    existing: &[Reservation],
+    now: NaiveDateTime,
+) -> Result<usize, CancellationRefusal> {
+    todo!()
 }
 
 #[cfg(test)]
