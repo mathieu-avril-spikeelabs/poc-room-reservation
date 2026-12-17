@@ -1,6 +1,12 @@
 import { useEffect, useReducer, useRef } from "react";
 import type { Api } from "./api";
-import { ActionMessage, BookingForm, DayView, RoomDayPicker } from "./components";
+import {
+  ActionMessage,
+  BookingForm,
+  CancelConfirmation,
+  DayView,
+  RoomDayPicker,
+} from "./components";
 import { toParticipants } from "./slots";
 import { initial, reduce } from "./state";
 
@@ -78,6 +84,24 @@ export function App({ api, today }: AppProps) {
     };
   }, [api, booking]);
 
+  // Passage à `pending = cancel` : un seul appel `api.cancel` pour le numéro confirmé (FR-007,
+  // FR-013). La relecture de la journée part de `cancelAccepted` (W9).
+  const cancelling = state.pending?.action === "cancel" ? state.pending.number : null;
+  useEffect(() => {
+    if (cancelling === null) return;
+    let active = true;
+    api.cancel(cancelling).then((result) => {
+      if (!active) return;
+      if (result.kind === "ok") dispatch({ type: "cancelAccepted", reservation: result.value });
+      else if (result.kind === "refused")
+        dispatch({ type: "cancelRefused", message: result.message });
+      else dispatch({ type: "cancelUnreachable" });
+    });
+    return () => {
+      active = false;
+    };
+  }, [api, cancelling]);
+
   // FR-013, plan.md P3 : tous les contrôles sont désactivés tant qu'une demande est en cours.
   const busy = state.pending !== null;
 
@@ -94,7 +118,22 @@ export function App({ api, today }: AppProps) {
             onRoom={(name) => dispatch({ type: "roomSelected", name })}
             onDate={(value) => dispatch({ type: "dateSelected", date: value })}
           />
-          {state.room !== null && <DayView room={state.room} date={state.date} day={state.day} />}
+          {state.room !== null && (
+            <DayView
+              room={state.room}
+              date={state.date}
+              day={state.day}
+              disabled={busy}
+              onCancel={(reservation) => dispatch({ type: "cancelRequested", reservation })}
+            />
+          )}
+          {state.confirmCancel !== null && (
+            <CancelConfirmation
+              reservation={state.confirmCancel}
+              onConfirm={() => dispatch({ type: "cancelConfirmed" })}
+              onAbandon={() => dispatch({ type: "cancelAbandoned" })}
+            />
+          )}
           <ActionMessage message={state.message} />
           {state.room !== null && (
             <BookingForm
