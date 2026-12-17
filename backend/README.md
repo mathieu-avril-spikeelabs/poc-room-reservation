@@ -39,6 +39,9 @@ repart alors de 1.
 
 Points d'accès :
 
+- `GET /rooms` : consulter la liste des salles (`200`, tableau `[{"name", "capacity"}]`, dans
+  l'ordre fixé par le système : Atlas puis Borée) ; aucun paramètre, aucune erreur métier
+  ([`specs/003-booking-web-ui/`](../specs/003-booking-web-ui/)) ;
 - `POST /rooms/{roomName}/reservations` : réserver une salle (corps JSON `date`, `start`,
   `end`, `participants`). La confirmation (`201`) contient le **numéro de réservation**
   (`number`), entier attribué en ordre croissant, unique toutes salles confondues et jamais
@@ -57,7 +60,8 @@ Points d'accès :
 
 ## Pour aller plus loin
 
-- Contrat de référence de l'API (OpenAPI) : [`contracts/openapi.yaml`](../contracts/openapi.yaml).
+- Contrat de référence de l'API (OpenAPI, version `1.2.0`) :
+  [`contracts/openapi.yaml`](../contracts/openapi.yaml).
   Les contrats des dossiers `specs/*/contracts/` sont des instantanés historiques.
 - Guides de validation pas à pas, avec les commandes `curl` :
   [`specs/001-room-booking/quickstart.md`](../specs/001-room-booking/quickstart.md) (réservation
