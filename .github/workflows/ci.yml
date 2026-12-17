@@ -14,7 +14,8 @@ concurrency:
 
 jobs:
   verification:
-    name: Vérification back-end et front-end (./check.sh)
+    # Ne pas renommer : ce nom est le check exigé par le ruleset protection-main de GitHub ; le changer bloque toutes les PR.
+    name: Vérification (fmt, clippy, tests)
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
@@ -34,7 +35,7 @@ jobs:
       # Front-end (003, research.md W10) : version de Node explicite, cache npm sur le
       # fichier de verrouillage ; l'installation et les vérifications restent dans ./check.sh.
       - name: Installer Node.js 22 (front-end)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm

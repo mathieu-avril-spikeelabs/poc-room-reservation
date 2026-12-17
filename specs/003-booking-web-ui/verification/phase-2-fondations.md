@@ -34,7 +34,7 @@ Date : 2026-12-17. Branche de travail partie de `main` `2146f6f`. Lu par T106 (r
   requête (`AbortController`) et résout `unreachable`, de sorte qu'un `fetch` qui ignore le
   signal ne bloque pas le résultat.
 - `biome.json` migré au format de Biome 2.6 (`linter.rules.preset: "recommended"`).
-- CI : `actions/setup-node@v4` (Node 22, cache npm).
+- CI : `actions/setup-node@v7` (Node 22, cache npm) ; le nom du job reste « Vérification (fmt, clippy, tests) », check exigé par le ruleset protection-main (demande du relecteur sur la PR #27, qui remplace la mention du front-end dans le nom prévue par T010).
 
 ## Point de contrôle (T032)
 
