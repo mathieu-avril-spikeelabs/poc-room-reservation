@@ -84,8 +84,8 @@ export function initial(today: string): ScreenState {
 }
 
 /** Nouvelle demande de journée : `daySeq` avance, toute réponse antérieure sera ignorée (CL2). */
-function requestDay(state: ScreenState): ScreenState {
-  return { ...state, day: { status: "loading", afterAction: false }, daySeq: state.daySeq + 1 };
+function requestDay(state: ScreenState, afterAction = false): ScreenState {
+  return { ...state, day: { status: "loading", afterAction }, daySeq: state.daySeq + 1 };
 }
 
 /**
@@ -111,6 +111,32 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
       return event.seq === state.daySeq
         ? { ...state, day: { status: "loaded", reservations: event.reservations } }
         : state;
+    // FR-006 : saisie en cours, sans aucune validation côté client (FR-010).
+    case "fieldChanged":
+      return { ...state, form: { ...state.form, [event.field]: event.value } };
+    // FR-013, CL3 : une seule demande à la fois ; une nouvelle demande efface le message (FR-012).
+    case "bookSubmitted":
+      return state.pending === null
+        ? { ...state, pending: { action: "book" }, message: null }
+        : state;
+    // FR-008, W9 : confirmation, formulaire remis à vide, journée relue (salle et date conservées).
+    case "bookAccepted":
+      return requestDay(
+        {
+          ...state,
+          pending: null,
+          message: { kind: "booked", reservation: event.reservation },
+          form: { start: "", end: "", participants: "" },
+        },
+        true,
+      );
+    // FR-013, provisoire jusqu'à US4 : la demande n'est plus en cours, les contrôles sont
+    // réactivés ; saisie et journée inchangées, motif et message d'indisponibilité pas encore
+    // affichés (tasks.md « Livraison incrémentale »).
+    case "bookRefused":
+    case "bookUnreachable":
+      return state.pending?.action === "book" ? { ...state, pending: null } : state;
+    // Les autres événements : livrés par US3 et US4.
     default:
       return state;
   }

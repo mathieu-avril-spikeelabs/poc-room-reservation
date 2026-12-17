@@ -1,6 +1,7 @@
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import type { Api } from "./api";
-import { DayView, RoomDayPicker } from "./components";
+import { ActionMessage, BookingForm, DayView, RoomDayPicker } from "./components";
+import { toParticipants } from "./slots";
 import { initial, reduce } from "./state";
 
 /** Dépendances injectées (research.md W5) : l'API et la date du jour `YYYY-MM-DD`. */
@@ -47,6 +48,39 @@ export function App({ api, today }: AppProps) {
     };
   }, [api, dayRoom, date, seq]);
 
+  // Dernier état rendu, lu par l'effet de réservation sans le relancer à chaque saisie.
+  const latest = useRef(state);
+  latest.current = state;
+
+  // Passage à `pending = book` : un seul appel `api.book` pour la salle et la date affichées
+  // (FR-006, FR-013, W7). La relecture de la journée part de `bookAccepted` (effet ci-dessus, W9).
+  const booking = state.pending?.action === "book";
+  useEffect(() => {
+    if (!booking) return;
+    const { room, date: bookDate, form } = latest.current;
+    let active = true;
+    api
+      .book(room ?? "", {
+        date: bookDate,
+        start: form.start,
+        end: form.end,
+        participants: toParticipants(form.participants),
+      })
+      .then((result) => {
+        if (!active) return;
+        if (result.kind === "ok") dispatch({ type: "bookAccepted", reservation: result.value });
+        else if (result.kind === "refused")
+          dispatch({ type: "bookRefused", message: result.message });
+        else dispatch({ type: "bookUnreachable" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, booking]);
+
+  // FR-013, plan.md P3 : tous les contrôles sont désactivés tant qu'une demande est en cours.
+  const busy = state.pending !== null;
+
   return (
     <main>
       <h1>Réservation de salles</h1>
@@ -56,12 +90,21 @@ export function App({ api, today }: AppProps) {
             rooms={state.rooms.rooms}
             room={state.room}
             date={state.date}
-            disabled={state.pending !== null}
+            disabled={busy}
             onRoom={(name) => dispatch({ type: "roomSelected", name })}
             onDate={(value) => dispatch({ type: "dateSelected", date: value })}
           />
           {state.room !== null && <DayView room={state.room} date={state.date} day={state.day} />}
-          <p>La réservation depuis l'interface arrive dans une prochaine version.</p>
+          <ActionMessage message={state.message} />
+          {state.room !== null && (
+            <BookingForm
+              form={state.form}
+              busy={booking}
+              disabled={busy}
+              onField={(field, value) => dispatch({ type: "fieldChanged", field, value })}
+              onSubmit={() => dispatch({ type: "bookSubmitted" })}
+            />
+          )}
         </>
       ) : state.rooms.status === "loading" ? (
         <p role="status">Chargement des salles…</p>
