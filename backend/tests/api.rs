@@ -12,7 +12,7 @@ use axum::{
 };
 use chrono::{NaiveDate, NaiveDateTime};
 use poc_room_reservation::{
-    api::{AppState, router},
+    api::{AppState, Store, router},
     domain::Room,
 };
 use serde_json::Value;
@@ -31,7 +31,7 @@ fn app(now: fn() -> NaiveDateTime) -> Router {
                 capacity: 4,
             },
         ],
-        reservations: Mutex::new(Vec::new()),
+        store: Mutex::new(Store::default()),
         now,
     })
 }

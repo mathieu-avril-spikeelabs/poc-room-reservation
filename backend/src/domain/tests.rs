@@ -43,6 +43,7 @@ fn req(
 }
 
 fn resa(
+    numero: u64,
     salle: &str,
     date: NaiveDate,
     debut: NaiveTime,
@@ -50,6 +51,7 @@ fn resa(
     participants: u32,
 ) -> Reservation {
     Reservation {
+        number: numero,
         room: salle.to_string(),
         date,
         start: debut,
@@ -75,8 +77,8 @@ fn at(date: NaiveDate, hh: u32, mm: u32) -> NaiveDateTime {
 fn us1_1_creneau_libre_accepte() {
     let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
-        Ok(resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5))
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
+        Ok(resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5))
     );
 }
 
@@ -85,30 +87,30 @@ fn us1_1_creneau_libre_accepte() {
 fn us1_2_capacite_inclusive() {
     let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 8);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
-        Ok(resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 8))
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
+        Ok(resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 8))
     );
 }
 
 /// US1-3, FR-003, cas limite : des créneaux adjacents ne se chevauchent pas.
 #[test]
 fn us1_3_creneaux_adjacents() {
-    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+    let existantes = [resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
     let demande = req("Atlas", d(2027, 1, 15), h(11, 0), h(12, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &existantes, now_default()),
-        Ok(resa("Atlas", d(2027, 1, 15), h(11, 0), h(12, 0), 5))
+        validate_booking(&demande, &rooms(), &existantes, now_default(), 2),
+        Ok(resa(2, "Atlas", d(2027, 1, 15), h(11, 0), h(12, 0), 5))
     );
 }
 
 /// US1-4, FR-003 : même créneau dans une autre salle accepté.
 #[test]
 fn us1_4_autre_salle_meme_creneau() {
-    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+    let existantes = [resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
     let demande = req("Borée", d(2027, 1, 15), h(10, 0), h(11, 0), 3);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &existantes, now_default()),
-        Ok(resa("Borée", d(2027, 1, 15), h(10, 0), h(11, 0), 3))
+        validate_booking(&demande, &rooms(), &existantes, now_default(), 2),
+        Ok(resa(2, "Borée", d(2027, 1, 15), h(10, 0), h(11, 0), 3))
     );
 }
 
@@ -117,8 +119,8 @@ fn us1_4_autre_salle_meme_creneau() {
 fn us1_5_horaires_alignes_14h30_16h00() {
     let demande = req("Atlas", d(2027, 1, 15), h(14, 30), h(16, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
-        Ok(resa("Atlas", d(2027, 1, 15), h(14, 30), h(16, 0), 5))
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
+        Ok(resa(1, "Atlas", d(2027, 1, 15), h(14, 30), h(16, 0), 5))
     );
 }
 
@@ -127,8 +129,8 @@ fn us1_5_horaires_alignes_14h30_16h00() {
 fn us1_6_duree_minimale_30_min() {
     let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(10, 30), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
-        Ok(resa("Atlas", d(2027, 1, 15), h(10, 0), h(10, 30), 5))
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
+        Ok(resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(10, 30), 5))
     );
 }
 
@@ -138,8 +140,8 @@ fn us1_7_creneau_en_cours_accepte() {
     let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(10, 30), 5);
     let now = at(d(2027, 1, 15), 10, 12);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now),
-        Ok(resa("Atlas", d(2027, 1, 15), h(10, 0), h(10, 30), 5))
+        validate_booking(&demande, &rooms(), &[], now, 1),
+        Ok(resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(10, 30), 5))
     );
 }
 
@@ -148,8 +150,8 @@ fn us1_7_creneau_en_cours_accepte() {
 fn cl_dernier_creneau_23h30() {
     let demande = req("Atlas", d(2027, 1, 15), h(23, 0), h(23, 30), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
-        Ok(resa("Atlas", d(2027, 1, 15), h(23, 0), h(23, 30), 5))
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
+        Ok(resa(1, "Atlas", d(2027, 1, 15), h(23, 0), h(23, 30), 5))
     );
 }
 
@@ -162,7 +164,7 @@ fn cl_dernier_creneau_23h30() {
 fn us2_6_salle_inconnue() {
     let demande = req("Zéphyr", d(2027, 1, 15), h(10, 0), h(11, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::RoomNotFound("Zéphyr".to_string()))
     );
 }
@@ -172,7 +174,7 @@ fn us2_6_salle_inconnue() {
 fn us2_5_fin_avant_debut() {
     let demande = req("Atlas", d(2027, 1, 15), h(11, 0), h(10, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::InvalidSlot)
     );
 }
@@ -182,7 +184,7 @@ fn us2_5_fin_avant_debut() {
 fn cl_debut_egal_fin() {
     let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(10, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::InvalidSlot)
     );
 }
@@ -192,7 +194,7 @@ fn cl_debut_egal_fin() {
 fn cl_fin_a_minuit() {
     let demande = req("Atlas", d(2027, 1, 15), h(23, 0), h(0, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::InvalidSlot)
     );
 }
@@ -202,7 +204,7 @@ fn cl_fin_a_minuit() {
 fn us2_7_debut_non_aligne() {
     let demande = req("Atlas", d(2027, 1, 15), h(14, 20), h(16, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::MisalignedTimes)
     );
 }
@@ -212,7 +214,7 @@ fn us2_7_debut_non_aligne() {
 fn us2_8_fin_non_alignee() {
     let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(10, 45), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::MisalignedTimes)
     );
 }
@@ -222,7 +224,7 @@ fn us2_8_fin_non_alignee() {
 fn cl_participants_nuls() {
     let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 0);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::InvalidParticipants)
     );
 }
@@ -232,7 +234,7 @@ fn cl_participants_nuls() {
 fn cl_participants_negatifs() {
     let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), -3);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::InvalidParticipants)
     );
 }
@@ -243,7 +245,7 @@ fn us2_10_creneau_passe() {
     let demande = req("Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 5);
     let now = at(d(2027, 1, 15), 10, 12);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now),
+        validate_booking(&demande, &rooms(), &[], now, 1),
         Err(Refusal::SlotInPast)
     );
 }
@@ -254,7 +256,7 @@ fn us2_11_fin_egale_au_moment_de_la_demande() {
     let demande = req("Atlas", d(2027, 1, 15), h(9, 30), h(10, 0), 5);
     let now = at(d(2027, 1, 15), 10, 0);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now),
+        validate_booking(&demande, &rooms(), &[], now, 1),
         Err(Refusal::SlotInPast)
     );
 }
@@ -265,7 +267,7 @@ fn cl_jour_precedent_dans_le_passe() {
     let demande = req("Atlas", d(2027, 1, 14), h(14, 0), h(15, 0), 5);
     let now = at(d(2027, 1, 15), 10, 12);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now),
+        validate_booking(&demande, &rooms(), &[], now, 1),
         Err(Refusal::SlotInPast)
     );
 }
@@ -275,7 +277,7 @@ fn cl_jour_precedent_dans_le_passe() {
 fn us2_4_capacite_depassee() {
     let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 9);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::CapacityExceeded { capacity: 8 })
     );
 }
@@ -283,10 +285,10 @@ fn us2_4_capacite_depassee() {
 /// US2-1, FR-003 : chevauchement partiel.
 #[test]
 fn us2_1_chevauchement_partiel() {
-    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+    let existantes = [resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
     let demande = req("Atlas", d(2027, 1, 15), h(10, 30), h(11, 30), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &existantes, now_default()),
+        validate_booking(&demande, &rooms(), &existantes, now_default(), 2),
         Err(Refusal::SlotAlreadyBooked)
     );
 }
@@ -294,10 +296,10 @@ fn us2_1_chevauchement_partiel() {
 /// US2-2, FR-003, cas limite : créneau demandé englobant l'existant.
 #[test]
 fn us2_2_creneau_englobant() {
-    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+    let existantes = [resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
     let demande = req("Atlas", d(2027, 1, 15), h(9, 0), h(12, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &existantes, now_default()),
+        validate_booking(&demande, &rooms(), &existantes, now_default(), 2),
         Err(Refusal::SlotAlreadyBooked)
     );
 }
@@ -305,10 +307,10 @@ fn us2_2_creneau_englobant() {
 /// US2-3, FR-003, cas limite : créneau demandé inclus dans l'existant.
 #[test]
 fn us2_3_creneau_inclus() {
-    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(12, 0), 4)];
+    let existantes = [resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(12, 0), 4)];
     let demande = req("Atlas", d(2027, 1, 15), h(10, 30), h(11, 30), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &existantes, now_default()),
+        validate_booking(&demande, &rooms(), &existantes, now_default(), 2),
         Err(Refusal::SlotAlreadyBooked)
     );
 }
@@ -316,21 +318,21 @@ fn us2_3_creneau_inclus() {
 /// FR-003 (garde-fou) : même horaire, même salle, autre date accepté.
 #[test]
 fn cl_meme_horaire_autre_date() {
-    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+    let existantes = [resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
     let demande = req("Atlas", d(2027, 1, 16), h(10, 0), h(11, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &existantes, now_default()),
-        Ok(resa("Atlas", d(2027, 1, 16), h(10, 0), h(11, 0), 5))
+        validate_booking(&demande, &rooms(), &existantes, now_default(), 2),
+        Ok(resa(2, "Atlas", d(2027, 1, 16), h(10, 0), h(11, 0), 5))
     );
 }
 
 /// US2-9, FR-007 (6 > 7) : capacité dépassée signalée avant le chevauchement.
 #[test]
 fn us2_9_capacite_prioritaire_sur_chevauchement() {
-    let existantes = [resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
+    let existantes = [resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 4)];
     let demande = req("Atlas", d(2027, 1, 15), h(10, 30), h(11, 30), 12);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &existantes, now_default()),
+        validate_booking(&demande, &rooms(), &existantes, now_default(), 2),
         Err(Refusal::CapacityExceeded { capacity: 8 })
     );
 }
@@ -340,7 +342,7 @@ fn us2_9_capacite_prioritaire_sur_chevauchement() {
 fn cl_priorite_salle_inconnue_avant_creneau_invalide() {
     let demande = req("Zéphyr", d(2027, 1, 15), h(11, 0), h(10, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::RoomNotFound("Zéphyr".to_string()))
     );
 }
@@ -350,7 +352,7 @@ fn cl_priorite_salle_inconnue_avant_creneau_invalide() {
 fn cl_priorite_salle_inconnue_avant_non_aligne() {
     let demande = req("Zéphyr", d(2027, 1, 15), h(14, 20), h(16, 0), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::RoomNotFound("Zéphyr".to_string()))
     );
 }
@@ -360,7 +362,7 @@ fn cl_priorite_salle_inconnue_avant_non_aligne() {
 fn cl_priorite_invalide_avant_non_aligne() {
     let demande = req("Atlas", d(2027, 1, 15), h(14, 20), h(14, 20), 5);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::InvalidSlot)
     );
 }
@@ -370,7 +372,7 @@ fn cl_priorite_invalide_avant_non_aligne() {
 fn cl_priorite_non_aligne_avant_participants() {
     let demande = req("Atlas", d(2027, 1, 15), h(10, 0), h(10, 45), 0);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now_default()),
+        validate_booking(&demande, &rooms(), &[], now_default(), 1),
         Err(Refusal::MisalignedTimes)
     );
 }
@@ -381,7 +383,7 @@ fn cl_priorite_participants_avant_passe() {
     let demande = req("Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 0);
     let now = at(d(2027, 1, 15), 10, 12);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now),
+        validate_booking(&demande, &rooms(), &[], now, 1),
         Err(Refusal::InvalidParticipants)
     );
 }
@@ -392,7 +394,7 @@ fn cl_priorite_passe_avant_capacite() {
     let demande = req("Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 9);
     let now = at(d(2027, 1, 15), 10, 12);
     assert_eq!(
-        validate_booking(&demande, &rooms(), &[], now),
+        validate_booking(&demande, &rooms(), &[], now, 1),
         Err(Refusal::SlotInPast)
     );
 }
@@ -405,17 +407,17 @@ fn cl_priorite_passe_avant_capacite() {
 #[test]
 fn us3_1_journee_filtree_et_triee() {
     let existantes = vec![
-        resa("Atlas", d(2027, 1, 15), h(14, 0), h(15, 0), 3),
-        resa("Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 4),
-        resa("Atlas", d(2027, 1, 15), h(11, 0), h(12, 30), 5),
-        resa("Atlas", d(2027, 1, 16), h(9, 0), h(10, 0), 2),
+        resa(1, "Atlas", d(2027, 1, 15), h(14, 0), h(15, 0), 3),
+        resa(2, "Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 4),
+        resa(3, "Atlas", d(2027, 1, 15), h(11, 0), h(12, 30), 5),
+        resa(4, "Atlas", d(2027, 1, 16), h(9, 0), h(10, 0), 2),
     ];
     assert_eq!(
         reservations_for_day(&rooms(), &existantes, "Atlas", d(2027, 1, 15)),
         Ok(vec![
-            resa("Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 4),
-            resa("Atlas", d(2027, 1, 15), h(11, 0), h(12, 30), 5),
-            resa("Atlas", d(2027, 1, 15), h(14, 0), h(15, 0), 3),
+            resa(2, "Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 4),
+            resa(3, "Atlas", d(2027, 1, 15), h(11, 0), h(12, 30), 5),
+            resa(1, "Atlas", d(2027, 1, 15), h(14, 0), h(15, 0), 3),
         ])
     );
 }
@@ -423,7 +425,7 @@ fn us3_1_journee_filtree_et_triee() {
 /// US3-2, FR-009 : aucune réservation à cette date → liste vide.
 #[test]
 fn us3_2_journee_vide() {
-    let existantes = vec![resa("Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5)];
+    let existantes = vec![resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5)];
     assert_eq!(
         reservations_for_day(&rooms(), &existantes, "Atlas", d(2027, 1, 20)),
         Ok(vec![])
@@ -434,8 +436,8 @@ fn us3_2_journee_vide() {
 #[test]
 fn us3_3_autre_salle_exclue() {
     let existantes = vec![
-        resa("Borée", d(2027, 1, 15), h(10, 0), h(11, 0), 3),
-        resa("Borée", d(2027, 1, 15), h(14, 0), h(15, 0), 2),
+        resa(1, "Borée", d(2027, 1, 15), h(10, 0), h(11, 0), 3),
+        resa(2, "Borée", d(2027, 1, 15), h(14, 0), h(15, 0), 2),
     ];
     assert_eq!(
         reservations_for_day(&rooms(), &existantes, "Atlas", d(2027, 1, 15)),

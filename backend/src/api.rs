@@ -32,10 +32,22 @@ use crate::domain::{
 pub struct AppState {
     /// Salles fournies au démarrage (FR-001).
     pub rooms: Vec<Room>,
-    /// Stockage en mémoire, perdu à l'arrêt (research.md R7).
-    pub reservations: Mutex<Vec<Reservation>>,
+    /// Stockage en mémoire, perdu à l'arrêt (research.md R7), protégé par un verrou unique
+    /// sous lequel se font toutes les opérations (specs/002-booking-cancellation, research.md N2).
+    pub store: Mutex<Store>,
     /// Horloge injectée : lue une fois par requête de réservation (research.md R9).
     pub now: fn() -> NaiveDateTime,
+}
+
+/// Stockage en mémoire des réservations et du compteur de numéros
+/// (specs/002-booking-cancellation, research.md N2, data-model.md `Store`).
+#[derive(Default)]
+pub struct Store {
+    /// Réservations existantes (non annulées) (data-model.md `Store.reservations`).
+    pub reservations: Vec<Reservation>,
+    /// Dernier numéro attribué, `0` au démarrage ; ne décroît jamais
+    /// (FR-001, data-model.md `Store.last_number`).
+    pub last_number: u64,
 }
 
 /// Construit le routeur ; l'état est placé dans un `Arc`, les clones du routeur partagent
@@ -70,12 +82,14 @@ async fn create_reservation(
         Err(error) => return error.into_response(),
     };
     let now = (state.now)();
-    let mut reservations = state.reservations.lock().expect("verrou des réservations");
-    match validate_booking(&request, &state.rooms, &reservations, now) {
+    let mut store = state.store.lock().expect("verrou du stockage");
+    // Numéro proposé au domaine ; `last_number` n'est pas encore mis à jour ici (tâche T021).
+    let number = store.last_number + 1;
+    match validate_booking(&request, &state.rooms, &store.reservations, now, number) {
         Ok(reservation) => {
             // Enregistrement sous le même verrou que la lecture des réservations existantes.
             let dto = ReservationDto::from(&reservation);
-            reservations.push(reservation);
+            store.reservations.push(reservation);
             (StatusCode::CREATED, Json(dto)).into_response()
         }
         // Refus : rien n'est enregistré, le motif prioritaire est renvoyé (FR-007).
@@ -101,8 +115,8 @@ async fn list_reservations(
         )
         .into_response();
     };
-    let reservations = state.reservations.lock().expect("verrou des réservations");
-    match reservations_for_day(&state.rooms, &reservations, &room, date) {
+    let store = state.store.lock().expect("verrou du stockage");
+    match reservations_for_day(&state.rooms, &store.reservations, &room, date) {
         Ok(day) => {
             let date = date.format("%Y-%m-%d").to_string();
             let message = day
