@@ -71,17 +71,18 @@ Vérification initiale (avant la phase 0), sur la base de la spec et du contexte
 | I. Simplicité | Pas d'abstraction « au cas où » | ✅ | Pas de CORS ni de service de fichiers statiques (W2), pas de routeur client (un seul écran), pas de fonction de domaine pour lister les salles (W1). |
 | I. Simplicité | Une fonctionnalité à la fois | ✅ | 001 et 002 sont livrées sur `main` ; seule 003 est en cours. |
 | II. Tests d'abord | Chaque règle testée, tests avant le code | ✅ | Le front-end n'ajoute aucune règle métier ; chaque exigence d'affichage (FR-001 à FR-015) et chaque scénario US1-1 à US4-10 a son test (stratégie ci-dessous). `/speckit-tasks` placera les tests avant le code. |
-| III. Spec source de vérité | Aucun comportement absent de la spec | ⚠️ → ✅ | Tout comportement découle de la spec, **sauf les points P1 à P4 ci-dessous**, choix d'interface que la spec ne tranche pas. Ils sont signalés au relecteur ; aucun n'ajoute ni ne modifie de règle métier. La spec n'est pas modifiée par ce plan. |
+| III. Spec source de vérité | Aucun comportement absent de la spec | ✅ | Tout comportement découle de la spec. Les points P1 à P4 ci-dessous, d'abord absents de la spec, ont été validés par le relecteur et consignés dans sa section Clarifications ; aucun n'ajoute ni ne modifie de règle métier. |
 | IV. Traçabilité | Tâches et commits référencent les exigences | ✅ | Chaque test porte sa référence (US/FR/cas limite) ; contrats et data-model citent les FR. |
 | V. Exécutable partout | `./check.sh`, aucun service externe | ✅ | `./check.sh` inchangé (appelle déjà `npm ci && npm run check`) ; tests sans réseau ni port ; CI : ajout de `actions/setup-node` avant l'étape unique `./check.sh` (W10). |
 
-**Résultat** : porte franchie, sous réserve de validation des points P1 à P4 par le relecteur.
+**Résultat** : porte franchie.
 Aucune violation à justifier (« Complexity Tracking » vide).
 
-### Points à remonter (principe III) — comportements absents de la spec
+### Points remontés (principe III) — interprétations validées
 
-La spec n'est pas modifiée. Si le relecteur valide ces choix, ils pourront être consignés dans la
-section Clarifications de la spec (par `/speckit-clarify` ou un amendement) avant `/speckit-tasks`.
+**Statut** : les quatre points ci-dessous, absents de la spec au moment du plan, ont été
+**validés** par le relecteur sur la PR #25 et consignés dans la section Clarifications de la spec
+(session 2026-12-17). Ce plan ne modifie pas la spec.
 
 - **P1. Refus d'une consultation** : la spec décrit l'affichage des refus pour la réservation et
   l'annulation (FR-009), pas pour la consultation d'une journée. Or la consultation peut être
@@ -333,11 +334,11 @@ vérifient.
 |----------|--------|--------------------------|
 | I. Simplicité | ✅ | Aucune dépendance Rust ; 2 dépendances d'exécution et 9 de développement côté front-end, chacune liée à une étape de `check` ou au choix React (W3) ; un seul écran, un réducteur, un client HTTP. |
 | II. Tests d'abord | ✅ | 1 test back-end ; tests unitaires (utilitaires, réducteur, client HTTP) et tests de composants couvrant les 23 scénarios d'acceptation (US1-1 à US4-10) et les cas limites. |
-| III. Spec source de vérité | ⚠️ | Conception conforme à la spec ; **quatre choix d'interface non tranchés par la spec (P1 à P4)** à valider par le relecteur, sans modification de la spec par ce plan. |
+| III. Spec source de vérité | ✅ | Conception conforme à la spec ; les quatre choix d'interface P1 à P4 sont désormais inscrits dans les Clarifications de la spec. |
 | IV. Traçabilité | ✅ | Tests référencés (US/FR/cas limite) ; contrats et data-model citent les FR. |
 | V. Exécutable partout | ✅ | `./check.sh` inchangé et unique ; tests sans réseau ; CI : une étape d'installation de Node ajoutée, pas de vérification dupliquée. |
 
-**Résultat** : conforme, sous réserve de la validation de P1 à P4. Aucune dérogation à justifier.
+**Résultat** : conforme. Aucune dérogation à justifier.
 
 ## Décisions prises
 
