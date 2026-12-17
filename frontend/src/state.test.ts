@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Reservation, Room } from "./api";
-import { initial, reduce, type ScreenEvent } from "./state";
+import { initial, reduce, type ScreenEvent, type ScreenState } from "./state";
 
 const rooms: Room[] = [
   { name: "Atlas", capacity: 8 },
@@ -63,5 +63,74 @@ describe("f003 — state", () => {
       expect(state).toBeTypeOf("object");
       expect(state.date).toBeTypeOf("string");
     }
+  });
+
+  it("FR-002, US1-2, SC-006 : première salle sélectionnée, journée dans l'ordre fourni", () => {
+    const start = initial("2027-01-15");
+    const loaded = reduce(start, { type: "roomsLoaded", rooms });
+    expect(loaded.rooms).toEqual({ status: "ready", rooms });
+    expect(loaded.room).toBe("Atlas");
+    expect(loaded.day).toEqual({ status: "loading", afterAction: false });
+    expect(loaded.daySeq).toBe(start.daySeq + 1);
+
+    const later = { ...reservation, number: 1, start: "14:00", end: "15:00" };
+    const earlier = { ...reservation, number: 2, start: "09:00", end: "10:00" };
+    // Ordre volontairement non trié : le réducteur ne retrie pas (SC-006).
+    const list = [later, earlier];
+    const day = reduce(loaded, { type: "dayLoaded", seq: loaded.daySeq, reservations: list });
+    expect(day.day).toEqual({ status: "loaded", reservations: [later, earlier] });
+
+    const none = reduce(start, { type: "roomsLoaded", rooms: [] });
+    expect(none.rooms).toEqual({ status: "ready", rooms: [] });
+    expect(none.room).toBeNull();
+  });
+
+  it("CL2, FR-004 : réponse périmée ignorée", () => {
+    const loaded = reduce(initial("2027-01-15"), { type: "roomsLoaded", rooms });
+    const atlasSeq = loaded.daySeq;
+    const boree = reduce(loaded, { type: "roomSelected", name: "Borée" });
+    expect(boree.room).toBe("Borée");
+    expect(boree.daySeq).toBe(atlasSeq + 1);
+
+    const stale = reduce(boree, { type: "dayLoaded", seq: atlasSeq, reservations: [reservation] });
+    expect(stale.day).toEqual({ status: "loading", afterAction: false });
+
+    const fresh = reduce(stale, { type: "dayLoaded", seq: boree.daySeq, reservations: [] });
+    expect(fresh.day).toEqual({ status: "loaded", reservations: [] });
+  });
+
+  it("FR-012, US1-5 : changement de choix efface le message, garde la saisie", () => {
+    const loaded = reduce(initial("2027-01-15"), { type: "roomsLoaded", rooms });
+    const form = { start: "10:00", end: "11:00", participants: "3" };
+    const busy: ScreenState = {
+      ...loaded,
+      day: { status: "loaded", reservations: [reservation] },
+      form,
+      confirmCancel: reservation,
+      message: { kind: "refused", message: "Créneau déjà réservé" },
+    };
+
+    const byDate = reduce(busy, { type: "dateSelected", date: "2027-01-16" });
+    expect(byDate.date).toBe("2027-01-16");
+    expect(byDate.message).toBeNull();
+    expect(byDate.confirmCancel).toBeNull();
+    expect(byDate.form).toEqual(form);
+    expect(byDate.day).toEqual({ status: "loading", afterAction: false });
+    expect(byDate.daySeq).toBe(busy.daySeq + 1);
+
+    const byRoom = reduce(
+      { ...byDate, message: busy.message, confirmCancel: reservation },
+      {
+        type: "roomSelected",
+        name: "Borée",
+      },
+    );
+    expect(byRoom.room).toBe("Borée");
+    expect(byRoom.date).toBe("2027-01-16");
+    expect(byRoom.message).toBeNull();
+    expect(byRoom.confirmCancel).toBeNull();
+    expect(byRoom.form).toEqual(form);
+    expect(byRoom.day).toEqual({ status: "loading", afterAction: false });
+    expect(byRoom.daySeq).toBe(byDate.daySeq + 1);
   });
 });
