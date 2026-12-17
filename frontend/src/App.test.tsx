@@ -62,7 +62,7 @@ function optionsOf(label: string): [string, string][] {
 }
 
 /** Valeur d'un contrôle trouvé par son libellé. */
-function valueOf(label: string): string {
+function controlValue(label: string): string {
   return (screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement).value;
 }
 
@@ -166,22 +166,22 @@ describe("f003 — App", () => {
     fireEvent.change(screen.getByLabelText("Salle"), { target: { value: "Borée" } });
     await screen.findByRole("heading", { level: 2, name: `Réservations du ${TODAY} — Borée` });
     expect(listDay).toHaveBeenLastCalledWith("Borée", TODAY);
-    await screen.findByText("13:00");
+    await screen.findByRole("cell", { name: "13:00" });
     expect(tableRows().map((r) => r[0])).toEqual(["5"]);
 
     // Retour à Atlas (réponse en attente), puis de nouveau Borée avant qu'Atlas réponde.
     days[`Atlas ${TODAY}`] = late.promise;
     fireEvent.change(screen.getByLabelText("Salle"), { target: { value: "Atlas" } });
     fireEvent.change(screen.getByLabelText("Salle"), { target: { value: "Borée" } });
-    await screen.findByText("13:00");
+    await screen.findByRole("cell", { name: "13:00" });
     await act(async () => {
       late.resolve({ kind: "ok", value: atlasDays });
     });
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+    expect(screen.getByRole("heading", { level: 2, name: /^Réservations du/ }).textContent).toBe(
       `Réservations du ${TODAY} — Borée`,
     );
     expect(tableRows().map((r) => r[0])).toEqual(["5"]);
-    expect(screen.queryByText("09:00")).toBeNull();
+    expect(screen.queryByRole("cell", { name: "09:00" })).toBeNull();
   });
 
   it("US1-6, CL11 : une autre date affiche ses réservations, même terminées", async () => {
@@ -217,15 +217,15 @@ describe("f003 — App", () => {
     const confirmation = await screen.findByText(formatBooked(booked));
     expect(confirmation.getAttribute("role")).toBe("status");
     expect(book).toHaveBeenCalledTimes(1);
-    await screen.findByText("09:00");
+    await screen.findByRole("cell", { name: "09:00" });
     expect(listDay).toHaveBeenCalledTimes(2);
     expect(tableRows().map((r) => r[1])).toEqual(["09:00", "14:00"]);
-    expect(valueOf("Heure de début")).toBe("");
-    expect(valueOf("Heure de fin")).toBe("");
-    expect(valueOf("Nombre de participants")).toBe("");
+    expect(controlValue("Heure de début")).toBe("");
+    expect(controlValue("Heure de fin")).toBe("");
+    expect(controlValue("Nombre de participants")).toBe("");
     const room = screen.getByLabelText("Salle") as HTMLSelectElement;
     expect(room.selectedOptions[0]?.textContent).toBe("Atlas (8 places)");
-    expect(valueOf("Date")).toBe(TODAY);
+    expect(controlValue("Date")).toBe(TODAY);
   });
 
   it("US2-3, FR-006 : la salle et la date affichées sont envoyées, participants convertis", async () => {
@@ -267,7 +267,7 @@ describe("f003 — App", () => {
     expect(optionsOf("Heure de fin")).toEqual(expected);
     expect(optionsOf("Heure de début")).toHaveLength(49);
     choose("Heure de début", "14:00");
-    expect(valueOf("Heure de début")).toBe("14:00");
+    expect(controlValue("Heure de début")).toBe("14:00");
     expect(optionsOf("Heure de fin")).toEqual(expected);
   });
 
