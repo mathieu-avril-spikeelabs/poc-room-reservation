@@ -499,4 +499,74 @@ mod f002 {
             Ok(vec![n2, n1])
         );
     }
+
+    // User Story 2 : annuler une réservation à partir de son numéro
+
+    /// US2-1, FR-005 : une réservation qui n'a pas commencé est annulable ; sa position dans
+    /// les réservations existantes est renvoyée.
+    #[test]
+    fn us2_1_annulation_avant_le_debut() {
+        let existantes = vec![resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5)];
+        assert_eq!(
+            validate_cancellation(1, &existantes, at(d(2027, 1, 14), 16, 0)),
+            Ok(0)
+        );
+    }
+
+    /// US2-2, CL7 : seule la réservation désignée par son numéro est ciblée, même si une
+    /// réservation adjacente existe dans la même salle.
+    #[test]
+    fn us2_2_annulation_cible_la_seule_reservation_designee() {
+        let existantes = vec![
+            resa(1, "Atlas", d(2027, 1, 15), h(9, 0), h(10, 0), 4),
+            resa(2, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5),
+        ];
+        assert_eq!(
+            validate_cancellation(2, &existantes, at(d(2027, 1, 14), 16, 0)),
+            Ok(1)
+        );
+    }
+
+    /// US2-4, FR-005, CL1 : une réservation en cours est annulable.
+    #[test]
+    fn us2_4_annulation_en_cours() {
+        let existantes = vec![resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5)];
+        assert_eq!(
+            validate_cancellation(1, &existantes, at(d(2027, 1, 15), 10, 12)),
+            Ok(0)
+        );
+    }
+
+    /// US2-5 : l'annulation d'une réservation d'Atlas ne concerne pas celle de Borée sur le
+    /// même créneau.
+    #[test]
+    fn us2_5_autre_salle_non_concernee() {
+        let existantes = vec![
+            resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5),
+            resa(2, "Borée", d(2027, 1, 15), h(10, 0), h(11, 0), 3),
+        ];
+        assert_eq!(
+            validate_cancellation(1, &existantes, at(d(2027, 1, 14), 16, 0)),
+            Ok(0)
+        );
+    }
+
+    /// CL1, FR-007 (garde-fou, règles de 001, FR-006 de 001) : une fois la réservation en
+    /// cours retirée, le créneau entier ou une partie restante est de nouveau réservable.
+    #[test]
+    fn cl_creneau_en_cours_libere_reservable() {
+        let now = at(d(2027, 1, 15), 10, 12);
+        for (debut, fin) in [
+            (h(10, 0), h(11, 0)),
+            (h(10, 0), h(10, 30)),
+            (h(10, 30), h(11, 0)),
+        ] {
+            let demande = req("Atlas", d(2027, 1, 15), debut, fin, 5);
+            assert_eq!(
+                validate_booking(&demande, &rooms(), &[], now, 1),
+                Ok(resa(1, "Atlas", d(2027, 1, 15), debut, fin, 5)),
+                "créneau {debut}–{fin}"
+            );
+        }
+    }
 }

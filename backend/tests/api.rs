@@ -600,4 +600,142 @@ mod f002 {
             assert_eq!(element["number"], n, "corps : {corps}");
         }
     }
+
+    // User Story 2 : annuler une réservation à partir de son numéro
+
+    /// Envoie une requête `DELETE` sans corps.
+    async fn delete(app: &Router, uri: &str) -> (StatusCode, Value) {
+        let requete = Request::delete(uri)
+            .body(Body::empty())
+            .expect("requête DELETE");
+        lire(app, requete).await
+    }
+
+    /// Horloge fixée au 2027-01-14 16:00, veille des créneaux testés (US2-1).
+    fn horloge_veille() -> NaiveDateTime {
+        moment(2027, 1, 14, 16, 0)
+    }
+
+    /// Réserve un créneau du 2027-01-15 et renvoie le numéro de la confirmation.
+    async fn reserver(app: &Router, chemin: &str, debut: &str, fin: &str) -> u64 {
+        let (statut, corps) = post_json(app, chemin, &demande_pour(debut, fin, 3)).await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        numero(&corps)
+    }
+
+    /// US2-1, FR-004, FR-006, FR-010 : annulation par le seul numéro, `200` et corps
+    /// reprenant la réservation annulée.
+    #[tokio::test]
+    async fn delete_annulation_acceptee_200() {
+        let app = app(horloge_veille);
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            &demande("10:00", "11:00"),
+        )
+        .await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        let n = numero(&corps);
+
+        let (statut, corps) = delete(&app, &format!("/reservations/{n}")).await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        assert_eq!(
+            corps,
+            serde_json::json!({
+                "number": n,
+                "room": "Atlas",
+                "date": "2027-01-15",
+                "start": "10:00",
+                "end": "11:00",
+                "participants": 5
+            })
+        );
+    }
+
+    /// US2-2, FR-007, CL7 : la réservation annulée disparaît de la consultation, la
+    /// réservation adjacente reste.
+    #[tokio::test]
+    async fn delete_puis_consultation() {
+        let app = app(horloge_veille);
+        let n_9h = reserver(&app, "/rooms/Atlas/reservations", "09:00", "10:00").await;
+        let n_10h = reserver(&app, "/rooms/Atlas/reservations", "10:00", "11:00").await;
+
+        let (statut, corps) = delete(&app, &format!("/reservations/{n_10h}")).await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+
+        let (statut, corps) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        let liste = corps["reservations"]
+            .as_array()
+            .expect("tableau de réservations");
+        assert_eq!(liste.len(), 1, "corps : {corps}");
+        assert_eq!(liste[0]["number"], n_9h, "corps : {corps}");
+        assert_eq!(liste[0]["start"], "09:00", "corps : {corps}");
+        assert_eq!(liste[0]["end"], "10:00", "corps : {corps}");
+    }
+
+    /// US2-3, FR-001, FR-007, CL6 : le créneau libéré est réservable et reçoit un nouveau
+    /// numéro ; l'ancien n'est pas réattribué.
+    #[tokio::test]
+    async fn delete_puis_rereservation_nouveau_numero() {
+        let app = app(horloge_veille);
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            &demande("10:00", "11:00"),
+        )
+        .await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        assert_eq!(corps["number"], 1, "corps : {corps}");
+
+        let (statut, corps) = delete(&app, "/reservations/1").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            &demande("10:00", "11:00"),
+        )
+        .await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        assert_ne!(numero(&corps), 1, "corps : {corps}");
+    }
+
+    /// US2-4, FR-005, FR-007, CL1 : une réservation en cours est annulée et la partie restante
+    /// de son créneau devient réservable.
+    #[tokio::test]
+    async fn delete_en_cours_creneau_partiel_reservable() {
+        let app = app(horloge_10h12);
+        let n = reserver(&app, "/rooms/Atlas/reservations", "10:00", "11:00").await;
+
+        let (statut, corps) = delete(&app, &format!("/reservations/{n}")).await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            &demande("10:30", "11:00"),
+        )
+        .await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+    }
+
+    /// US2-5 : l'annulation d'une réservation d'Atlas laisse intacte celle de Borée sur le même
+    /// créneau.
+    #[tokio::test]
+    async fn delete_autre_salle_intacte() {
+        let app = app(horloge_veille);
+        let n_atlas = reserver(&app, "/rooms/Atlas/reservations", "10:00", "11:00").await;
+        reserver(&app, "/rooms/Bor%C3%A9e/reservations", "10:00", "11:00").await;
+        let (statut, avant) = get(&app, "/rooms/Bor%C3%A9e/reservations?date=2027-01-15").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {avant}");
+        assert_eq!(avant["reservations"].as_array().map(Vec::len), Some(1));
+
+        let (statut, corps) = delete(&app, &format!("/reservations/{n_atlas}")).await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+
+        let (statut, apres) = get(&app, "/rooms/Bor%C3%A9e/reservations?date=2027-01-15").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {apres}");
+        assert_eq!(apres, avant);
+    }
 }
