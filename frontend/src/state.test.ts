@@ -166,4 +166,22 @@ describe("f003 — state", () => {
     expect(accepted.day).toEqual({ status: "loading", afterAction: true });
     expect(accepted.daySeq).toBe(submitted.daySeq + 1);
   });
+
+  it("FR-013 : refus ou panne de réservation : contrôles réactivés", () => {
+    let state = reduce(initial("2027-01-15"), { type: "roomsLoaded", rooms });
+    state = reduce(state, { type: "dayLoaded", seq: state.daySeq, reservations: [reservation] });
+    state = reduce(state, { type: "fieldChanged", field: "start", value: "10:30" });
+    state = reduce(state, { type: "fieldChanged", field: "end", value: "11:30" });
+    state = reduce(state, { type: "fieldChanged", field: "participants", value: "3" });
+    const submitted = reduce(state, { type: "bookSubmitted" });
+
+    // Provisoire jusqu'à US4 : seule la demande en cours est levée (motif non affiché).
+    const refused = reduce(submitted, { type: "bookRefused", message: "Créneau déjà réservé" });
+    expect(refused).toEqual({ ...submitted, pending: null });
+
+    const again = reduce(refused, { type: "bookSubmitted" });
+    const unreachable = reduce(again, { type: "bookUnreachable" });
+    expect(unreachable).toEqual({ ...again, pending: null });
+    expect(unreachable.form).toEqual({ start: "10:30", end: "11:30", participants: "3" });
+  });
 });
