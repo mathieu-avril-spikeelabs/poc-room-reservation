@@ -88,7 +88,8 @@ async fn get(app: &Router, uri: &str) -> (StatusCode, Value) {
 // User Story 1 : réserver une salle sur un créneau libre
 // ---------------------------------------------------------------------------
 
-/// US1-1, FR-008 : 201 et corps reprenant les cinq champs aux formats du contrat.
+/// US1-1, FR-008 : 201 et corps reprenant les cinq champs aux formats du contrat, plus le
+/// numéro de réservation, `1` sur un serveur neuf (specs/002-booking-cancellation, FR-002).
 #[tokio::test]
 async fn post_reservation_acceptee_201() {
     let app = app(horloge_defaut);
@@ -106,7 +107,8 @@ async fn post_reservation_acceptee_201() {
             "date": "2027-01-15",
             "start": "10:00",
             "end": "11:00",
-            "participants": 5
+            "participants": 5,
+            "number": 1
         })
     );
 }
@@ -455,4 +457,147 @@ async fn post_refus_n_enregistre_rien() {
     assert_eq!(liste.len(), 1, "corps : {corps}");
     assert_eq!(liste[0]["start"], "10:00");
     assert_eq!(liste[0]["end"], "11:00");
+}
+
+// ---------------------------------------------------------------------------
+// specs/002-booking-cancellation : numéro et annulation d'une réservation
+// ---------------------------------------------------------------------------
+
+/// Tests de la fonctionnalité 002, regroupés pour ne pas être confondus avec ceux de 001
+/// (tasks.md, « Regroupement des tests de 002 »).
+mod f002 {
+    use super::*;
+
+    /// Corps JSON d'une demande de réservation de 5 participants le 2027-01-15.
+    fn demande(debut: &str, fin: &str) -> String {
+        demande_pour(debut, fin, 5)
+    }
+
+    /// Corps JSON d'une demande de réservation le 2027-01-15 avec `participants` personnes.
+    fn demande_pour(debut: &str, fin: &str, participants: u32) -> String {
+        format!(
+            r#"{{"date":"2027-01-15","start":"{debut}","end":"{fin}","participants":{participants}}}"#
+        )
+    }
+
+    /// Numéro de réservation d'un corps de confirmation : entier JSON ≥ 1.
+    fn numero(corps: &Value) -> u64 {
+        let n = corps["number"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("champ « number » entier absent : {corps}"));
+        assert!(n >= 1, "numéro non strictement positif : {corps}");
+        n
+    }
+
+    // User Story 1 : recevoir et retrouver le numéro de sa réservation
+
+    /// US1-1, FR-002 : la confirmation contient un numéro entier ≥ 1 en plus des champs de 001.
+    #[tokio::test]
+    async fn post_confirmation_avec_numero_201() {
+        let app = app(horloge_defaut);
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            &demande("10:00", "11:00"),
+        )
+        .await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        numero(&corps);
+        assert_eq!(corps["room"], "Atlas");
+        assert_eq!(corps["date"], "2027-01-15");
+        assert_eq!(corps["start"], "10:00");
+        assert_eq!(corps["end"], "11:00");
+        assert_eq!(corps["participants"], 5);
+    }
+
+    /// US1-2, US1-4, FR-001 : numéros deux à deux distincts, toutes salles confondues.
+    #[tokio::test]
+    async fn post_numeros_distincts_toutes_salles() {
+        let app = app(horloge_defaut);
+        let mut numeros = Vec::new();
+        // 3 participants : compatible avec la capacité de Borée (4).
+        for (chemin, debut, fin) in [
+            ("/rooms/Atlas/reservations", "10:00", "11:00"),
+            ("/rooms/Atlas/reservations", "14:00", "15:00"),
+            ("/rooms/Bor%C3%A9e/reservations", "10:00", "11:00"),
+        ] {
+            let (statut, corps) = post_json(&app, chemin, &demande_pour(debut, fin, 3)).await;
+            assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+            numeros.push(numero(&corps));
+        }
+        assert_ne!(numeros[0], numeros[1], "numéros : {numeros:?}");
+        assert_ne!(numeros[0], numeros[2], "numéros : {numeros:?}");
+        assert_ne!(numeros[1], numeros[2], "numéros : {numeros:?}");
+    }
+
+    /// US1-5, FR-002, CL9 : un refus n'indique aucun numéro et n'en consomme aucun.
+    #[tokio::test]
+    async fn post_refus_sans_numero_et_sans_consommation() {
+        let app = app(horloge_defaut);
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            &demande("10:00", "11:00"),
+        )
+        .await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        assert_eq!(corps["number"], 1, "corps : {corps}");
+
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            &demande("10:00", "11:00"),
+        )
+        .await;
+        assert_erreur(statut, &corps, StatusCode::CONFLICT, "SLOT_ALREADY_BOOKED");
+        assert!(corps.get("number").is_none(), "corps : {corps}");
+
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            &demande("14:00", "15:00"),
+        )
+        .await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        assert_eq!(corps["number"], 2, "corps : {corps}");
+    }
+
+    /// US1-3, FR-003 : la consultation affiche chaque réservation avec le numéro de sa
+    /// confirmation, triée par heure de début.
+    #[tokio::test]
+    async fn get_consultation_avec_numeros() {
+        let app = app(horloge_defaut);
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            &demande("14:00", "15:00"),
+        )
+        .await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        let n_14h = numero(&corps);
+        let (statut, corps) = post_json(
+            &app,
+            "/rooms/Atlas/reservations",
+            &demande("09:00", "10:00"),
+        )
+        .await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        let n_9h = numero(&corps);
+
+        let (statut, corps) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        let liste = corps["reservations"]
+            .as_array()
+            .expect("tableau de réservations");
+        assert_eq!(liste.len(), 2, "corps : {corps}");
+        for (element, debut, fin, n) in [
+            (&liste[0], "09:00", "10:00", n_9h),
+            (&liste[1], "14:00", "15:00", n_14h),
+        ] {
+            assert_eq!(element["start"], debut, "corps : {corps}");
+            assert_eq!(element["end"], fin, "corps : {corps}");
+            assert_eq!(element["participants"], 5, "corps : {corps}");
+            assert_eq!(element["number"], n, "corps : {corps}");
+        }
+    }
 }
