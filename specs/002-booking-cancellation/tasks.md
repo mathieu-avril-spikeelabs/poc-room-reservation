@@ -97,9 +97,9 @@ compilent et échouent.
 
 ### Adaptation des tests de 001 (écrite AVANT le code) ⚠️
 
-- [ ] T003 Adapter les utilitaires et appels de `backend/src/domain/tests.rs` : la fonction d'aide `resa` reçoit un numéro (`data-model.md` `Reservation.number`) et le recopie dans la réservation ; chaque appel à `validate_booking` passe un numéro en dernier paramètre (data-model.md §2, `validate_booking(request, rooms, existing, now, number)`) et chaque `Ok(Reservation)` attendu porte ce même numéro ; aucune variante de `Refusal` ni aucun ordre attendu ne change (SC-004, plan.md D2)
-- [ ] T004 [P] Adapter la fonction d'aide `app(now)` de `backend/tests/api.rs` pour construire `AppState { rooms, store: Mutex::new(Store::default()), now }` (import de `Store` depuis `api`) ; aucun autre test de 001 n'est modifié à cette étape (SC-004, research.md N2)
-- [ ] T005 Rouge : lancer `cargo test --locked` et constater l'échec (compilation impossible : champ `Reservation.number`, paramètre `number` de `validate_booking` et type `Store` inexistants) — fichiers : `backend/src/domain/tests.rs`, `backend/tests/api.rs`
+- [X] T003 Adapter les utilitaires et appels de `backend/src/domain/tests.rs` : la fonction d'aide `resa` reçoit un numéro (`data-model.md` `Reservation.number`) et le recopie dans la réservation ; chaque appel à `validate_booking` passe un numéro en dernier paramètre (data-model.md §2, `validate_booking(request, rooms, existing, now, number)`) et chaque `Ok(Reservation)` attendu porte ce même numéro ; aucune variante de `Refusal` ni aucun ordre attendu ne change (SC-004, plan.md D2)
+- [X] T004 [P] Adapter la fonction d'aide `app(now)` de `backend/tests/api.rs` pour construire `AppState { rooms, store: Mutex::new(Store::default()), now }` (import de `Store` depuis `api`) ; aucun autre test de 001 n'est modifié à cette étape (SC-004, research.md N2)
+- [X] T005 Rouge : lancer `cargo test --locked` et constater l'échec (compilation impossible : champ `Reservation.number`, paramètre `number` de `validate_booking` et type `Store` inexistants) — fichiers : `backend/src/domain/tests.rs`, `backend/tests/api.rs`
 
 ### Implémentation des fondations
 
