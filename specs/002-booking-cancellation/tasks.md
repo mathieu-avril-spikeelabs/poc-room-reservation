@@ -144,7 +144,7 @@ place depuis T006 ; ils fixent le comportement attendu de FR-001 à FR-003 dans 
 
 ### Implémentation de la User Story 1
 
-- [ ] T020 [US1] Dans `backend/src/api.rs`, ajouter le champ `number: u64` à `ReservationDto` (`data-model.md` `Reservation.number` ; contracts/openapi.yaml, `number` requis dans `Reservation`) et le recopier dans `From<&Reservation>` ; il apparaît ainsi dans la réponse `201` du POST et dans chaque élément de la consultation (FR-002, FR-003, research.md N7)
+- [X] T020 [US1] Dans `backend/src/api.rs`, ajouter le champ `number: u64` à `ReservationDto` (`data-model.md` `Reservation.number` ; contracts/openapi.yaml, `number` requis dans `Reservation`) et le recopier dans `From<&Reservation>` ; il apparaît ainsi dans la réponse `201` du POST et dans chaque élément de la consultation (FR-002, FR-003, research.md N7)
 - [ ] T021 [US1] Dans `backend/src/api.rs`, gestionnaire `POST` : sous le même verrou que la décision, **seulement en cas d'acceptation**, enregistrer la réservation dans `store.reservations` et poser `store.last_number = number` ; un refus ne modifie ni les réservations ni `store.last_number` (FR-001, FR-002, `data-model.md` `Store.last_number`, research.md N1, N2)
 - [ ] T022 [US1] Vert : lancer `cargo test --locked` et constater que T011 à T018 et toute la suite de 001 passent — fichiers : `backend/src/domain/tests.rs`, `backend/tests/api.rs`
 

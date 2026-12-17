@@ -203,6 +203,10 @@ pub struct ReservationDto {
     /// `HH:MM`.
     pub end: String,
     pub participants: u32,
+    /// Numéro de réservation, unique toutes salles confondues (specs/002-booking-cancellation,
+    /// FR-002, FR-003, data-model.md `Reservation.number`, research.md N7) : présent dans la
+    /// confirmation et dans chaque élément de la consultation.
+    pub number: u64,
 }
 
 impl From<&Reservation> for ReservationDto {
@@ -213,6 +217,7 @@ impl From<&Reservation> for ReservationDto {
             start: r.start.format("%H:%M").to_string(),
             end: r.end.format("%H:%M").to_string(),
             participants: r.participants,
+            number: r.number,
         }
     }
 }
