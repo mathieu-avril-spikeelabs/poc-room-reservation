@@ -470,7 +470,14 @@ mod f002 {
 
     /// Corps JSON d'une demande de réservation de 5 participants le 2027-01-15.
     fn demande(debut: &str, fin: &str) -> String {
-        format!(r#"{{"date":"2027-01-15","start":"{debut}","end":"{fin}","participants":5}}"#)
+        demande_pour(debut, fin, 5)
+    }
+
+    /// Corps JSON d'une demande de réservation le 2027-01-15 avec `participants` personnes.
+    fn demande_pour(debut: &str, fin: &str, participants: u32) -> String {
+        format!(
+            r#"{{"date":"2027-01-15","start":"{debut}","end":"{fin}","participants":{participants}}}"#
+        )
     }
 
     /// Numéro de réservation d'un corps de confirmation : entier JSON ≥ 1.
@@ -508,12 +515,13 @@ mod f002 {
     async fn post_numeros_distincts_toutes_salles() {
         let app = app(horloge_defaut);
         let mut numeros = Vec::new();
+        // 3 participants : compatible avec la capacité de Borée (4).
         for (chemin, debut, fin) in [
             ("/rooms/Atlas/reservations", "10:00", "11:00"),
             ("/rooms/Atlas/reservations", "14:00", "15:00"),
             ("/rooms/Bor%C3%A9e/reservations", "10:00", "11:00"),
         ] {
-            let (statut, corps) = post_json(&app, chemin, &demande(debut, fin)).await;
+            let (statut, corps) = post_json(&app, chemin, &demande_pour(debut, fin, 3)).await;
             assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
             numeros.push(numero(&corps));
         }
