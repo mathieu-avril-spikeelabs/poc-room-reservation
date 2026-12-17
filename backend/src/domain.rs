@@ -204,14 +204,19 @@ pub enum CancellationRefusal {
 /// 2. sa fin est postérieure à `now` (une réservation en cours est annulable).
 #[expect(
     unused_variables,
-    reason = "squelette : paramètres utilisés à partir de T034/T051"
+    reason = "squelette : `now` est utilisé par la règle 2 à partir de T051"
 )]
 pub fn validate_cancellation(
     number: u64,
     existing: &[Reservation],
     now: NaiveDateTime,
 ) -> Result<usize, CancellationRefusal> {
-    todo!()
+    // 1. Réservation désignée par son numéro, unique toutes salles confondues (FR-004,
+    // data-model.md `Reservation.number`).
+    let Some(position) = existing.iter().position(|r| r.number == number) else {
+        todo!("règle 1 de FR-008 : réservation inconnue (T051)")
+    };
+    Ok(position)
 }
 
 #[cfg(test)]
