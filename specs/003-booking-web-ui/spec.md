@@ -23,6 +23,10 @@ l'utilisateur puisse choisir une salle sans connaître son nom à l'avance.
 - Q: Au-delà de combien de temps sans réponse le système est-il considéré comme injoignable ? → A: 10 secondes ; passé ce délai, l'interface affiche le message d'indisponibilité et permet de réessayer.
 - Q: À l'ouverture de l'interface, quelle salle est sélectionnée avant tout choix de l'utilisateur ? → A: La première salle de la liste fournie par le système ; sa journée du jour s'affiche dès l'ouverture.
 - Q: Après une réservation acceptée, que deviennent les heures et le nombre de participants du formulaire ? → A: Ils sont remis à vide (« non choisi ») ; la salle et la date sont conservées.
+- Q: Comment l'interface présente-t-elle un refus de la consultation d'une journée (par exemple date vidée) ? → A: Le motif fourni par le système est affiché dans la zone de la journée, comme tout autre refus.
+- Q: Que recouvre « système injoignable » ? → A: Une erreur réseau, l'absence de réponse en 10 secondes, une réponse d'erreur serveur (5xx) ou une réponse hors contrat.
+- Q: Que peut faire l'utilisateur pendant le traitement d'une réservation ou d'une annulation ? → A: Rien : tous les contrôles sont désactivés jusqu'à la réponse ou au délai de 10 secondes.
+- Q: Comment réessayer après une indisponibilité de la liste des salles ou de la journée ? → A: Par un bouton « Réessayer » affiché avec le message d'indisponibilité.
 
 ## Scénarios utilisateur et tests *(obligatoire)*
 
