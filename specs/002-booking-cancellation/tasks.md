@@ -211,25 +211,25 @@ l'API dépend de US2 (gestionnaire `DELETE`) et de US1 (numéros des confirmatio
 
 Chaque test compare la variante **exacte** de `CancellationRefusal` (SC-003).
 
-- [ ] T037 [US3] Ajouter `f002::us3_1_numero_inconnu` dans `backend/src/domain/tests.rs` : existant n° 1 ; `validate_cancellation(999, …)` → `Err(CancellationRefusal::UnknownReservation)` (US3-1, FR-008 règle 1, CL4, CL8)
-- [ ] T038 [US3] Ajouter `f002::us3_3_reservation_terminee` dans `backend/src/domain/tests.rs` : now 2027-01-15 11:20 ; existant n° 1 Atlas 10:00–11:00 → `Err(CancellationRefusal::ReservationEnded)` (US3-3, FR-008 règle 2, CL2)
-- [ ] T039 [US3] Ajouter `f002::us3_4_fin_egale_au_moment_de_la_demande` dans `backend/src/domain/tests.rs` : now 2027-01-15 11:00 ; existant n° 1 Atlas 10:00–11:00 → `Err(CancellationRefusal::ReservationEnded)` (US3-4, FR-005, CL2)
-- [ ] T040 [US3] Ajouter `f002::cl_reservation_d_un_jour_precedent_terminee` dans `backend/src/domain/tests.rs` : now 2027-01-15 09:00 ; existant n° 1 Atlas 2027-01-14 14:00–15:00 → `Err(CancellationRefusal::ReservationEnded)` (CL2, FR-005)
-- [ ] T041 [US3] Ajouter `f002::cl_aucune_reservation_numero_inconnu` dans `backend/src/domain/tests.rs` : `existing` vide ; annuler 1 → `Err(CancellationRefusal::UnknownReservation)` (CL4, CL8 : la règle 1 ne dépend pas de `now`)
+- [X] T037 [US3] Ajouter `f002::us3_1_numero_inconnu` dans `backend/src/domain/tests.rs` : existant n° 1 ; `validate_cancellation(999, …)` → `Err(CancellationRefusal::UnknownReservation)` (US3-1, FR-008 règle 1, CL4, CL8)
+- [X] T038 [US3] Ajouter `f002::us3_3_reservation_terminee` dans `backend/src/domain/tests.rs` : now 2027-01-15 11:20 ; existant n° 1 Atlas 10:00–11:00 → `Err(CancellationRefusal::ReservationEnded)` (US3-3, FR-008 règle 2, CL2)
+- [X] T039 [US3] Ajouter `f002::us3_4_fin_egale_au_moment_de_la_demande` dans `backend/src/domain/tests.rs` : now 2027-01-15 11:00 ; existant n° 1 Atlas 10:00–11:00 → `Err(CancellationRefusal::ReservationEnded)` (US3-4, FR-005, CL2)
+- [X] T040 [US3] Ajouter `f002::cl_reservation_d_un_jour_precedent_terminee` dans `backend/src/domain/tests.rs` : now 2027-01-15 09:00 ; existant n° 1 Atlas 2027-01-14 14:00–15:00 → `Err(CancellationRefusal::ReservationEnded)` (CL2, FR-005)
+- [X] T041 [US3] Ajouter `f002::cl_aucune_reservation_numero_inconnu` dans `backend/src/domain/tests.rs` : `existing` vide ; annuler 1 → `Err(CancellationRefusal::UnknownReservation)` (CL4, CL8 : la règle 1 ne dépend pas de `now`)
 
 ### Tests d'API de la User Story 3 (écrits AVANT l'implémentation) ⚠️
 
 Chaque test vérifie le statut, le `code` exact, un `message` non vide en français, et, par un
 GET après le refus, que les réservations sont inchangées (SC-003).
 
-- [ ] T042 [P] [US3] Dans le sous-module `f002` de `backend/tests/api.rs`, ajouter la fonction d'aide `app_avec_store(now, store: Store)` qui construit le routeur avec un `Store` pré-rempli (champs publics `data-model.md` `Store.reservations`, `Store.last_number`, cohérents : numéros présents `≤ last_number`) et les horloges fixées au 2027-01-15 11:20 et 11:00 (research.md N8, plan.md D8)
-- [ ] T043 [US3] Ajouter `f002::delete_numero_inconnu_404` dans `backend/tests/api.rs` : créer 7 réservations par POST (numéros 1 à 7) ; `DELETE /reservations/999`, `/abc`, `/0`, `/007`, `/-1` → chacun `404 RESERVATION_NOT_FOUND`, avec un message identique dans tous les cas ; `007` n'annule pas la réservation 7 ; GET : les 7 réservations sont toujours présentes (US3-1, FR-008, CL4, data-model.md §3)
-- [ ] T044 [US3] Ajouter `f002::delete_double_annulation_404` dans `backend/tests/api.rs` : POST → n ; DELETE n → `200` ; second DELETE n → `404 RESERVATION_NOT_FOUND`, même message que pour un numéro jamais attribué (US3-2, CL3, CL4)
-- [ ] T045 [US3] Ajouter `f002::delete_ancien_numero_ne_cible_pas_la_nouvelle` dans `backend/tests/api.rs` : POST Atlas 10:00–11:00 → n° 1 ; DELETE 1 ; même POST → n° 2 ; DELETE 1 → `404 RESERVATION_NOT_FOUND` ; GET : la réservation n° 2 est présente (CL6, FR-001)
-- [ ] T046 [US3] Ajouter `f002::delete_reservation_terminee_422` dans `backend/tests/api.rs` : `app_avec_store` avec n° 1 Atlas 2027-01-15 10:00–11:00 et horloge 11:20 ; DELETE 1 → `422 RESERVATION_ENDED` ; GET Atlas 2027-01-15 : la réservation est toujours présente (US3-3, FR-008, CL2)
-- [ ] T047 [US3] Ajouter `f002::delete_fin_egale_moment_422` dans `backend/tests/api.rs` : même stockage pré-rempli, horloge 11:00 ; DELETE 1 → `422 RESERVATION_ENDED` (US3-4, FR-005, CL2)
-- [ ] T048 [US3] Ajouter `f002::delete_sans_numero_400` dans `backend/tests/api.rs` : après un POST, `DELETE /reservations` et `DELETE /reservations/` → chacun `400 INVALID_REQUEST` ; GET : réservation inchangée (US3-5, FR-009, CL5)
-- [ ] T049 [US3] Rouge : lancer `cargo test --locked` et constater l'échec de T037 et T041 (panique `not yet implemented` de la branche laissée par T034), de T038 à T040 (`Ok` au lieu de `ReservationEnded`), de T043 à T047 (panique `not yet implemented` ou `200` au lieu du refus) et de T048 (statut 404/405 au lieu de 400) ; les phases précédentes restent vertes — fichiers : `backend/src/domain/tests.rs`, `backend/tests/api.rs`
+- [X] T042 [P] [US3] Dans le sous-module `f002` de `backend/tests/api.rs`, ajouter la fonction d'aide `app_avec_store(now, store: Store)` qui construit le routeur avec un `Store` pré-rempli (champs publics `data-model.md` `Store.reservations`, `Store.last_number`, cohérents : numéros présents `≤ last_number`) et les horloges fixées au 2027-01-15 11:20 et 11:00 (research.md N8, plan.md D8)
+- [X] T043 [US3] Ajouter `f002::delete_numero_inconnu_404` dans `backend/tests/api.rs` : créer 7 réservations par POST (numéros 1 à 7) ; `DELETE /reservations/999`, `/abc`, `/0`, `/007`, `/-1` → chacun `404 RESERVATION_NOT_FOUND`, avec un message identique dans tous les cas ; `007` n'annule pas la réservation 7 ; GET : les 7 réservations sont toujours présentes (US3-1, FR-008, CL4, data-model.md §3)
+- [X] T044 [US3] Ajouter `f002::delete_double_annulation_404` dans `backend/tests/api.rs` : POST → n ; DELETE n → `200` ; second DELETE n → `404 RESERVATION_NOT_FOUND`, même message que pour un numéro jamais attribué (US3-2, CL3, CL4)
+- [X] T045 [US3] Ajouter `f002::delete_ancien_numero_ne_cible_pas_la_nouvelle` dans `backend/tests/api.rs` : POST Atlas 10:00–11:00 → n° 1 ; DELETE 1 ; même POST → n° 2 ; DELETE 1 → `404 RESERVATION_NOT_FOUND` ; GET : la réservation n° 2 est présente (CL6, FR-001)
+- [X] T046 [US3] Ajouter `f002::delete_reservation_terminee_422` dans `backend/tests/api.rs` : `app_avec_store` avec n° 1 Atlas 2027-01-15 10:00–11:00 et horloge 11:20 ; DELETE 1 → `422 RESERVATION_ENDED` ; GET Atlas 2027-01-15 : la réservation est toujours présente (US3-3, FR-008, CL2)
+- [X] T047 [US3] Ajouter `f002::delete_fin_egale_moment_422` dans `backend/tests/api.rs` : même stockage pré-rempli, horloge 11:00 ; DELETE 1 → `422 RESERVATION_ENDED` (US3-4, FR-005, CL2)
+- [X] T048 [US3] Ajouter `f002::delete_sans_numero_400` dans `backend/tests/api.rs` : après un POST, `DELETE /reservations` et `DELETE /reservations/` → chacun `400 INVALID_REQUEST` ; GET : réservation inchangée (US3-5, FR-009, CL5)
+- [X] T049 [US3] Rouge : lancer `cargo test --locked` et constater l'échec de T037 et T041 (panique `not yet implemented` de la branche laissée par T034), de T038 à T040 (`Ok` au lieu de `ReservationEnded`), de T043 à T047 (panique `not yet implemented` ou `200` au lieu du refus) et de T048 (statut 404/405 au lieu de 400) ; les phases précédentes restent vertes — fichiers : `backend/src/domain/tests.rs`, `backend/tests/api.rs`
 
 ### Implémentation de la User Story 3
 

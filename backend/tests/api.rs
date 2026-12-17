@@ -467,6 +467,8 @@ async fn post_refus_n_enregistre_rien() {
 /// (tasks.md, « Regroupement des tests de 002 »).
 mod f002 {
     use super::*;
+    use chrono::NaiveTime;
+    use poc_room_reservation::domain::Reservation;
 
     /// Corps JSON d'une demande de réservation de 5 participants le 2027-01-15.
     fn demande(debut: &str, fin: &str) -> String {
@@ -735,6 +737,225 @@ mod f002 {
         assert_eq!(statut, StatusCode::OK, "corps : {corps}");
 
         let (statut, apres) = get(&app, "/rooms/Bor%C3%A9e/reservations?date=2027-01-15").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {apres}");
+        assert_eq!(apres, avant);
+    }
+
+    // User Story 3 : refus des annulations impossibles
+
+    /// Routeur dont le stockage est pré-rempli (research.md N8, plan.md D8) : salles Atlas (8)
+    /// et Borée (4), horloge `now`. Le `Store` fourni doit être cohérent : chaque numéro présent
+    /// est `≤ last_number` (data-model.md `Store`).
+    fn app_avec_store(now: fn() -> NaiveDateTime, store: Store) -> Router {
+        router(AppState {
+            rooms: vec![
+                Room {
+                    name: "Atlas".to_string(),
+                    capacity: 8,
+                },
+                Room {
+                    name: "Borée".to_string(),
+                    capacity: 4,
+                },
+            ],
+            store: Mutex::new(store),
+            now,
+        })
+    }
+
+    /// Stockage contenant la seule réservation n° 1 : Atlas, 2027-01-15 10:00–11:00,
+    /// 5 participants.
+    fn store_atlas_10h_11h() -> Store {
+        let heure = |hh| NaiveTime::from_hms_opt(hh, 0, 0).expect("heure de test valide");
+        Store {
+            reservations: vec![Reservation {
+                number: 1,
+                room: "Atlas".to_string(),
+                date: NaiveDate::from_ymd_opt(2027, 1, 15).expect("date de test valide"),
+                start: heure(10),
+                end: heure(11),
+                participants: 5,
+            }],
+            last_number: 1,
+        }
+    }
+
+    /// Horloge fixée au 2027-01-15 11:20, après la fin du créneau 10:00–11:00 (US3-3).
+    fn horloge_11h20() -> NaiveDateTime {
+        moment(2027, 1, 15, 11, 20)
+    }
+
+    /// Horloge fixée au 2027-01-15 11:00, fin exacte du créneau 10:00–11:00 (US3-4).
+    fn horloge_11h00() -> NaiveDateTime {
+        moment(2027, 1, 15, 11, 0)
+    }
+
+    /// Nombre de réservations d'Atlas le 2027-01-15 dans la consultation.
+    async fn nb_reservations_atlas(app: &Router) -> usize {
+        let (statut, corps) = get(app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        corps["reservations"]
+            .as_array()
+            .expect("tableau de réservations")
+            .len()
+    }
+
+    /// US3-1, FR-008, CL4, data-model.md §3 : numéro jamais attribué ou mal recopié →
+    /// `404 RESERVATION_NOT_FOUND`, même message dans tous les cas ; rien n'est modifié.
+    #[tokio::test]
+    async fn delete_numero_inconnu_404() {
+        let app = app(horloge_veille);
+        for (i, (debut, fin)) in [
+            ("08:00", "09:00"),
+            ("09:00", "10:00"),
+            ("10:00", "11:00"),
+            ("11:00", "12:00"),
+            ("12:00", "13:00"),
+            ("13:00", "14:00"),
+            ("14:00", "15:00"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let n = reserver(&app, "/rooms/Atlas/reservations", debut, fin).await;
+            assert_eq!(n, i as u64 + 1);
+        }
+
+        let mut messages = Vec::new();
+        for segment in ["999", "abc", "0", "007", "-1"] {
+            let (statut, corps) = delete(&app, &format!("/reservations/{segment}")).await;
+            assert_erreur(
+                statut,
+                &corps,
+                StatusCode::NOT_FOUND,
+                "RESERVATION_NOT_FOUND",
+            );
+            messages.push(corps["message"].clone());
+        }
+        assert!(
+            messages.iter().all(|m| *m == messages[0]),
+            "messages : {messages:?}"
+        );
+
+        let (statut, corps) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        let numeros: Vec<u64> = corps["reservations"]
+            .as_array()
+            .expect("tableau de réservations")
+            .iter()
+            .map(numero)
+            .collect();
+        assert_eq!(numeros, vec![1, 2, 3, 4, 5, 6, 7], "corps : {corps}");
+    }
+
+    /// US3-2, CL3, CL4 : une réservation déjà annulée est inconnue, avec le même message qu'un
+    /// numéro jamais attribué.
+    #[tokio::test]
+    async fn delete_double_annulation_404() {
+        let app = app(horloge_veille);
+        let n = reserver(&app, "/rooms/Atlas/reservations", "10:00", "11:00").await;
+
+        let (statut, corps) = delete(&app, &format!("/reservations/{n}")).await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+
+        let (statut, deja_annulee) = delete(&app, &format!("/reservations/{n}")).await;
+        assert_erreur(
+            statut,
+            &deja_annulee,
+            StatusCode::NOT_FOUND,
+            "RESERVATION_NOT_FOUND",
+        );
+        let (statut, jamais_attribue) = delete(&app, "/reservations/999").await;
+        assert_erreur(
+            statut,
+            &jamais_attribue,
+            StatusCode::NOT_FOUND,
+            "RESERVATION_NOT_FOUND",
+        );
+        assert_eq!(deja_annulee["message"], jamais_attribue["message"]);
+    }
+
+    /// CL6, FR-001 : l'ancien numéro d'une réservation annulée ne désigne pas la nouvelle
+    /// réservation du même créneau.
+    #[tokio::test]
+    async fn delete_ancien_numero_ne_cible_pas_la_nouvelle() {
+        let app = app(horloge_veille);
+        let n1 = reserver(&app, "/rooms/Atlas/reservations", "10:00", "11:00").await;
+        assert_eq!(n1, 1);
+        let (statut, corps) = delete(&app, "/reservations/1").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        let n2 = reserver(&app, "/rooms/Atlas/reservations", "10:00", "11:00").await;
+        assert_eq!(n2, 2);
+
+        let (statut, corps) = delete(&app, "/reservations/1").await;
+        assert_erreur(
+            statut,
+            &corps,
+            StatusCode::NOT_FOUND,
+            "RESERVATION_NOT_FOUND",
+        );
+
+        let (statut, corps) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        let liste = corps["reservations"]
+            .as_array()
+            .expect("tableau de réservations");
+        assert_eq!(liste.len(), 1, "corps : {corps}");
+        assert_eq!(liste[0]["number"], 2, "corps : {corps}");
+    }
+
+    /// US3-3, FR-008, CL2 : une réservation terminée est refusée en `422 RESERVATION_ENDED` et
+    /// reste visible dans la consultation.
+    #[tokio::test]
+    async fn delete_reservation_terminee_422() {
+        let app = app_avec_store(horloge_11h20, store_atlas_10h_11h());
+
+        let (statut, corps) = delete(&app, "/reservations/1").await;
+        assert_erreur(
+            statut,
+            &corps,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "RESERVATION_ENDED",
+        );
+
+        let (statut, corps) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        let liste = corps["reservations"]
+            .as_array()
+            .expect("tableau de réservations");
+        assert_eq!(liste.len(), 1, "corps : {corps}");
+        assert_eq!(liste[0]["number"], 1, "corps : {corps}");
+    }
+
+    /// US3-4, FR-005, CL2 : une fin égale au moment de la demande vaut réservation terminée.
+    #[tokio::test]
+    async fn delete_fin_egale_moment_422() {
+        let app = app_avec_store(horloge_11h00, store_atlas_10h_11h());
+
+        let (statut, corps) = delete(&app, "/reservations/1").await;
+        assert_erreur(
+            statut,
+            &corps,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "RESERVATION_ENDED",
+        );
+        assert_eq!(nb_reservations_atlas(&app).await, 1);
+    }
+
+    /// US3-5, FR-009, CL5 : une demande sans numéro est rejetée en `400 INVALID_REQUEST` et ne
+    /// modifie rien.
+    #[tokio::test]
+    async fn delete_sans_numero_400() {
+        let app = app(horloge_veille);
+        reserver(&app, "/rooms/Atlas/reservations", "10:00", "11:00").await;
+        let (_, avant) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
+
+        for uri in ["/reservations", "/reservations/"] {
+            let (statut, corps) = delete(&app, uri).await;
+            assert_erreur(statut, &corps, StatusCode::BAD_REQUEST, "INVALID_REQUEST");
+        }
+
+        let (statut, apres) = get(&app, "/rooms/Atlas/reservations?date=2027-01-15").await;
         assert_eq!(statut, StatusCode::OK, "corps : {apres}");
         assert_eq!(apres, avant);
     }
