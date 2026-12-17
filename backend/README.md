@@ -13,7 +13,10 @@ et annulation).
 - Rust stable ≥ 1.85 (`cargo`).
 - Aucune dépendance système, aucune base de données, aucun service externe.
 
-## Installer et tester (commande unique)
+## Installer et tester
+
+La commande de référence est `./check.sh`, à la racine du dépôt (voir le [README racine](../README.md)) :
+elle vérifie toutes les parties du projet. Pour le back-end seul :
 
 ```bash
 cargo test --locked

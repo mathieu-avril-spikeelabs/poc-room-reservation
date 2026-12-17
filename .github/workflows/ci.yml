@@ -31,11 +31,7 @@ jobs:
       - name: Mettre en cache les dépendances
         uses: Swatinem/rust-cache@v2
 
-      - name: Formatage
-        run: cargo fmt --check
-
-      - name: Lint
-        run: cargo clippy --all-targets --locked -- -D warnings
-
-      - name: Tests
-        run: cargo test --locked
+      # Constitution, principe V : la CI lance la même commande unique que les développeurs
+      # et les agents (formatage, lint et tests de chaque partie).
+      - name: Vérifications (./check.sh)
+        run: ./check.sh
