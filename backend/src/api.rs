@@ -83,16 +83,20 @@ async fn create_reservation(
     };
     let now = (state.now)();
     let mut store = state.store.lock().expect("verrou du stockage");
-    // Numéro proposé au domaine ; `last_number` n'est pas encore mis à jour ici (tâche T021).
+    // Numéro proposé au domaine : le suivant du dernier attribué (FR-001, research.md N2).
     let number = store.last_number + 1;
     match validate_booking(&request, &state.rooms, &store.reservations, now, number) {
         Ok(reservation) => {
-            // Enregistrement sous le même verrou que la lecture des réservations existantes.
+            // Enregistrement sous le même verrou que la lecture des réservations existantes ;
+            // le numéro n'est consommé qu'à l'acceptation (FR-002, data-model.md
+            // `Store.last_number`) : un refus ne modifie pas le compteur.
             let dto = ReservationDto::from(&reservation);
             store.reservations.push(reservation);
+            store.last_number = number;
             (StatusCode::CREATED, Json(dto)).into_response()
         }
-        // Refus : rien n'est enregistré, le motif prioritaire est renvoyé (FR-007).
+        // Refus : rien n'est enregistré ni consommé, le motif prioritaire est renvoyé
+        // (FR-007 de 001, FR-002 de 002).
         Err(refusal) => ApiError::from(refusal).into_response(),
     }
 }
