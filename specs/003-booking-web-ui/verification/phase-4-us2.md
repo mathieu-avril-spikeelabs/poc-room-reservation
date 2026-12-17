@@ -112,3 +112,11 @@ réservation, l'interface ne doit plus rester bloquée sur « Réservation en co
   la phase 4, lignes « 4 (US2) » et « 5 (US3) » de « Livraison incrémentale », raison attendue
   de T091. L'annulation (T069) n'est pas révisée : un refus d'annulation bloquerait encore
   l'interface entre les phases 5 et 6.
+- Essai réel refait (API relancée à vide, Vite, J+1 = 2026-12-18) : via le proxy, n° 1
+  10:00–11:00 `201`, 10:30–11:30 `409 SLOT_ALREADY_BOOKED`, journée `200` (n° 1 seule).
+  Chromium headless : 10:30–11:30 pour 3, « Réserver » → refus `409` ; aussitôt après,
+  « Réserver » et « Salle » sont actifs, la saisie 10:30 / 11:30 / 3 est conservée, la journée
+  est inchangée (1 ligne), aucun message affiché (ni `alert` ni `status`, attendu jusqu'à US4).
+  Saisie corrigée en 11:00–12:00 sans rechargement → « Réservation n° 2 confirmée : salle
+  Atlas, le 2026-12-18, de 11:00 à 12:00, pour 3 participant(s). », journée 10:00, 11:00.
+  `GET /api/rooms` `200` ensuite. Processus arrêtés.
