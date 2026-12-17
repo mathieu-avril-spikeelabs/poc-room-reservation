@@ -13,3 +13,8 @@ function details(r: Reservation): string {
 export function formatBooked(r: Reservation): string {
   return `Réservation n° ${r.number} confirmée : ${details(r)}`;
 }
+
+/** Confirmation d'une annulation acceptée (FR-008, US3-3). */
+export function formatCancelled(r: Reservation): string {
+  return `Réservation n° ${r.number} annulée : ${details(r)}`;
+}
