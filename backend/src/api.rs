@@ -23,7 +23,7 @@ use axum::{
     },
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{delete, post},
+    routing::{delete, get, post},
 };
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
@@ -69,6 +69,8 @@ pub struct Store {
 /// donc les mêmes réservations.
 pub fn router(state: AppState) -> Router {
     Router::new()
+        // Liste des salles (specs/003-booking-web-ui, FR-001, research.md W1).
+        .route("/rooms", get(list_rooms))
         .route(
             "/rooms/{room_name}/reservations",
             post(create_reservation).get(list_reservations),
@@ -80,6 +82,15 @@ pub fn router(state: AppState) -> Router {
         .route("/reservations", delete(cancel_without_number))
         .route("/reservations/", delete(cancel_without_number))
         .with_state(Arc::new(state))
+}
+
+/// `GET /rooms` (specs/003-booking-web-ui, FR-001, FR-002, research.md W1) : toutes les salles
+/// avec leur capacité, dans l'ordre de `AppState.rooms`.
+///
+/// Simple lecture des données de configuration : aucune fonction de domaine, aucun verrou sur
+/// le `Store` (les salles n'y sont pas), aucune lecture d'horloge.
+async fn list_rooms(State(state): State<Arc<AppState>>) -> Json<Vec<RoomDto>> {
+    Json(state.rooms.iter().map(RoomDto::from).collect())
 }
 
 /// `POST /rooms/{roomName}/reservations` (FR-002, FR-008, data-model.md §4).
@@ -265,6 +276,25 @@ fn participants_to_i64(n: &serde_json::Number) -> i64 {
         // Conversion `as` saturante : hors bornes, la valeur est ramenée à `i64::MIN..=i64::MAX`.
         Some(f) if f.fract() == 0.0 => f as i64,
         _ => 0,
+    }
+}
+
+/// Salle renvoyée au client (schéma `Room` du contrat, specs/003-booking-web-ui,
+/// data-model.md `RoomDto`).
+#[derive(Debug, Serialize)]
+pub struct RoomDto {
+    /// Nom exact de la salle (`RoomDto.name`).
+    pub name: String,
+    /// Nombre maximal de participants (`RoomDto.capacity`).
+    pub capacity: u32,
+}
+
+impl From<&Room> for RoomDto {
+    fn from(room: &Room) -> Self {
+        Self {
+            name: room.name.clone(),
+            capacity: room.capacity,
+        }
     }
 }
 

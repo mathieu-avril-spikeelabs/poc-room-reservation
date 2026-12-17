@@ -7,15 +7,22 @@ Development avec Spec Kit.
 
 - [`backend/`](backend/) : API REST JSON en Rust (axum). Voir [`backend/README.md`](backend/README.md)
   pour l'installation, les tests et le démarrage du serveur.
-- `frontend/` : à venir.
+- [`frontend/`](frontend/) : interface web en TypeScript + React (Vite). Voir
+  [`frontend/README.md`](frontend/README.md) pour le démarrage et les vérifications.
 - [`specs/`](specs/) : spécifications, plans et contrats, communs à tout le projet.
 - [`contracts/openapi.yaml`](contracts/openapi.yaml) : contrat de référence de l'API, partagé
   par le back-end et le front-end.
 
+## Prérequis
+
+- Rust stable ≥ 1.85 (`cargo`) pour le back-end.
+- Node.js 22 LTS ou plus récent, avec npm, pour le front-end.
+
 ## Vérifier le projet
 
-Une seule commande, à la racine, lance le formatage, le lint et les tests de chaque partie
-(c'est aussi ce que lance la CI) :
+Une seule commande, à la racine, lance le formatage, le lint et les tests de chaque partie —
+le back-end (rustfmt, clippy, tests) puis le front-end (`npm ci && npm run check` : Biome,
+`tsc --noEmit`, Vitest) — et s'arrête à la première erreur (c'est aussi ce que lance la CI) :
 
 ```sh
 ./check.sh
@@ -23,3 +30,9 @@ Une seule commande, à la racine, lance le formatage, le lint et les tests de ch
 
 Sous Windows, lancez-la depuis Git Bash (`bash check.sh`). Le dépôt est un workspace Cargo :
 les commandes `cargo` (`cargo test --locked`, `cargo run`…) se lancent aussi depuis la racine.
+
+## Essayer l'application
+
+Démarrer l'API (`TZ=Europe/Paris cargo run`) puis l'interface (`cd frontend && npm ci && npm run dev`)
+et ouvrir `http://127.0.0.1:5173`. Guide pas à pas :
+[`specs/003-booking-web-ui/quickstart.md`](specs/003-booking-web-ui/quickstart.md).

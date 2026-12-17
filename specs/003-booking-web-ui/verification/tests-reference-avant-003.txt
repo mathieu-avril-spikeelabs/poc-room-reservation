@@ -1,0 +1,93 @@
+# Liste des tests avant 003 (T002) : cargo test --locked -- --list, sur main 2146f6f, le 2026-12-17.
+# 81 tests, ./check.sh vert (T001). Lu par T102 : aucun de ces tests ne doit disparaître.
+     Running unittests src/lib.rs
+domain::tests::cl_debut_egal_fin: test
+domain::tests::cl_dernier_creneau_23h30: test
+domain::tests::cl_fin_a_minuit: test
+domain::tests::cl_jour_precedent_dans_le_passe: test
+domain::tests::cl_meme_horaire_autre_date: test
+domain::tests::cl_participants_negatifs: test
+domain::tests::cl_participants_nuls: test
+domain::tests::cl_priorite_invalide_avant_non_aligne: test
+domain::tests::cl_priorite_non_aligne_avant_participants: test
+domain::tests::cl_priorite_participants_avant_passe: test
+domain::tests::cl_priorite_passe_avant_capacite: test
+domain::tests::cl_priorite_salle_inconnue_avant_creneau_invalide: test
+domain::tests::cl_priorite_salle_inconnue_avant_non_aligne: test
+domain::tests::f002::cl_aucune_reservation_numero_inconnu: test
+domain::tests::f002::cl_creneau_en_cours_libere_reservable: test
+domain::tests::f002::cl_reservation_d_un_jour_precedent_terminee: test
+domain::tests::f002::us1_1_confirmation_porte_le_numero: test
+domain::tests::f002::us1_3_consultation_avec_numeros: test
+domain::tests::f002::us1_5_refus_sans_numero: test
+domain::tests::f002::us2_1_annulation_avant_le_debut: test
+domain::tests::f002::us2_2_annulation_cible_la_seule_reservation_designee: test
+domain::tests::f002::us2_4_annulation_en_cours: test
+domain::tests::f002::us2_5_autre_salle_non_concernee: test
+domain::tests::f002::us3_1_numero_inconnu: test
+domain::tests::f002::us3_3_reservation_terminee: test
+domain::tests::f002::us3_4_fin_egale_au_moment_de_la_demande: test
+domain::tests::us1_1_creneau_libre_accepte: test
+domain::tests::us1_2_capacite_inclusive: test
+domain::tests::us1_3_creneaux_adjacents: test
+domain::tests::us1_4_autre_salle_meme_creneau: test
+domain::tests::us1_5_horaires_alignes_14h30_16h00: test
+domain::tests::us1_6_duree_minimale_30_min: test
+domain::tests::us1_7_creneau_en_cours_accepte: test
+domain::tests::us2_10_creneau_passe: test
+domain::tests::us2_11_fin_egale_au_moment_de_la_demande: test
+domain::tests::us2_1_chevauchement_partiel: test
+domain::tests::us2_2_creneau_englobant: test
+domain::tests::us2_3_creneau_inclus: test
+domain::tests::us2_4_capacite_depassee: test
+domain::tests::us2_5_fin_avant_debut: test
+domain::tests::us2_6_salle_inconnue: test
+domain::tests::us2_7_debut_non_aligne: test
+domain::tests::us2_8_fin_non_alignee: test
+domain::tests::us2_9_capacite_prioritaire_sur_chevauchement: test
+domain::tests::us3_1_journee_filtree_et_triee: test
+domain::tests::us3_2_journee_vide: test
+domain::tests::us3_3_autre_salle_exclue: test
+domain::tests::us3_4_consultation_salle_inconnue: test
+rooms::tests::salles_predefinies_valides: test
+
+49 tests, 0 benchmarks
+     Running unittests src/main.rs
+0 tests, 0 benchmarks
+     Running tests/api.rs
+f002::delete_ancien_numero_ne_cible_pas_la_nouvelle: test
+f002::delete_annulation_acceptee_200: test
+f002::delete_autre_salle_intacte: test
+f002::delete_double_annulation_404: test
+f002::delete_en_cours_creneau_partiel_reservable: test
+f002::delete_fin_egale_moment_422: test
+f002::delete_numero_inconnu_404: test
+f002::delete_puis_consultation: test
+f002::delete_puis_rereservation_nouveau_numero: test
+f002::delete_reservation_terminee_422: test
+f002::delete_sans_numero_400: test
+f002::get_consultation_avec_numeros: test
+f002::post_confirmation_avec_numero_201: test
+f002::post_numeros_distincts_toutes_salles: test
+f002::post_refus_sans_numero_et_sans_consommation: test
+get_date_absente_ou_invalide_400: test
+get_journee_triee_200: test
+get_journee_vide_avec_message: test
+get_salle_inconnue_404: test
+post_capacite_depassee_422: test
+post_chevauchement_409: test
+post_creneau_en_cours_horloge_injectee: test
+post_creneau_invalide_422: test
+post_creneau_passe_horloge_injectee: test
+post_horaires_non_alignes_422: test
+post_participants_invalides_422: test
+post_refus_n_enregistre_rien: test
+post_requete_illisible_400: test
+post_reservation_acceptee_201: test
+post_salle_accentuee_encodee: test
+post_salle_inconnue_404: test
+robustesse::verrou_empoisonne_l_api_repond_toujours: test
+
+32 tests, 0 benchmarks
+   Doc-tests poc_room_reservation
+0 tests, 0 benchmarks

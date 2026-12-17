@@ -1012,3 +1012,28 @@ mod robustesse {
         assert_eq!(statut, StatusCode::OK, "annulation : {corps}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Fonctionnalité 003 : interface web de réservation (specs/003-booking-web-ui)
+// ---------------------------------------------------------------------------
+
+mod f003 {
+    use super::*;
+
+    /// FR-001 de 003, US1-1 (T011) : `GET /rooms` renvoie `200` et toutes les salles avec leur
+    /// capacité, dans l'ordre fixé par le système (`data-model.md` `RoomDto.name`,
+    /// `RoomDto.capacity`, contracts/api-changes.md « Vérification »).
+    #[tokio::test]
+    async fn get_rooms_liste_ordonnee() {
+        let app = app(horloge_defaut);
+        let (statut, corps) = get(&app, "/rooms").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        assert_eq!(
+            corps,
+            serde_json::json!([
+                { "name": "Atlas", "capacity": 8 },
+                { "name": "Borée", "capacity": 4 }
+            ])
+        );
+    }
+}
