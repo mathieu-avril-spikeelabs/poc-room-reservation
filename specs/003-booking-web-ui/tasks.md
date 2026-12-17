@@ -151,7 +151,7 @@ le démarrage du front-end et son essai réel.
 
 ### Contrat (première tâche de l'implémentation)
 
-- [ ] T003 Mettre `contracts/openapi.yaml` en version `1.2.0` selon `specs/003-booking-web-ui/contracts/api-changes.md` : `info.version`, nouvelle entrée d'historique « 1.2.0 : `003-booking-web-ui` (opération `GET /rooms`, schéma `Room`) » dans `info.description`, étiquette `Salles`, opération `GET /rooms` (`operationId: listRooms`) et schéma `Room` du fragment ; rien d'autre ne change ; valider à la main avec `openapi-spec-validator contracts/openapi.yaml` (hors `./check.sh`) ; ne pas modifier les contrats historiques de `specs/001-*/contracts/` et `specs/002-*/contracts/` (FR-001, plan.md D1, CLAUDE.md « Contrat d'API »)
+- [X] T003 Mettre `contracts/openapi.yaml` en version `1.2.0` selon `specs/003-booking-web-ui/contracts/api-changes.md` : `info.version`, nouvelle entrée d'historique « 1.2.0 : `003-booking-web-ui` (opération `GET /rooms`, schéma `Room`) » dans `info.description`, étiquette `Salles`, opération `GET /rooms` (`operationId: listRooms`) et schéma `Room` du fragment ; rien d'autre ne change ; valider à la main avec `openapi-spec-validator contracts/openapi.yaml` (hors `./check.sh`) ; ne pas modifier les contrats historiques de `specs/001-*/contracts/` et `specs/002-*/contracts/` (FR-001, plan.md D1, CLAUDE.md « Contrat d'API »)
 
 ### Outillage du front-end (prérequis pour écrire des tests qui s'exécutent)
 

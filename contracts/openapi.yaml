@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de réservation de salles de réunion (POC)
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Contrat de référence de l'API REST JSON du projet : source unique de vérité pour le
     back-end et le futur front-end. Chaque fonctionnalité qui modifie l'API met à jour ce
@@ -12,6 +12,7 @@ info:
     - 1.0.0 : `001-room-booking` (réserver une salle, consulter une journée) ;
     - 1.1.0 : `002-booking-cancellation` (champ `number` dans `Reservation`, opération
       `DELETE /reservations/{number}`, codes `RESERVATION_NOT_FOUND` et `RESERVATION_ENDED`).
+    - 1.2.0 : `003-booking-web-ui` (opération `GET /rooms`, schéma `Room`).
     Sauf mention « de 002 », les références FR/US désignent la spec de 001.
 
     **Conventions**
@@ -45,7 +46,28 @@ servers:
 tags:
   - name: Réservations
   - name: Annulation
+  - name: Salles
 paths:
+  /rooms:
+    get:
+      tags: [Salles]
+      operationId: listRooms
+      summary: Consulter la liste des salles avec leur capacité (FR-001 de 003)
+      description: |
+        Toutes les salles existantes, dans un ordre stable fixé par le système (celui dans
+        lequel l'interface les propose, FR-002 de 003). Aucun paramètre ; aucune erreur métier.
+      responses:
+        '200':
+          description: Liste des salles, chacune avec son nom et sa capacité.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Room'
+              example:
+                - { name: Atlas, capacity: 8 }
+                - { name: Borée, capacity: 4 }
   /rooms/{roomName}/reservations:
     parameters:
       - $ref: '#/components/parameters/RoomName'
@@ -289,6 +311,20 @@ components:
             code: INVALID_REQUEST
             message: "Requête invalide : le champ « start » doit être une heure au format HH:MM."
   schemas:
+    Room:
+      type: object
+      required: [name, capacity]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: |
+            Nom exact de la salle, unique ; à encoder en pourcentage pour l'utiliser comme
+            `roomName` dans `/rooms/{roomName}/reservations`.
+        capacity:
+          type: integer
+          minimum: 1
+          description: Nombre maximal de participants (FR-004 de 001).
     Date:
       type: string
       description: Date calendaire ISO 8601 `YYYY-MM-DD` ; doit exister (pas de 2027-02-30).
