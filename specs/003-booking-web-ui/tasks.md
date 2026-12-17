@@ -132,8 +132,8 @@ pour les tests du client HTTP et le test du délai de 10 s, qui utilisent `creat
 **Objectif** : constater que la base de 001 et 002 est verte et conserver dans le dépôt la liste
 de ses tests, pour prouver en fin de fonctionnalité qu'aucun n'a été supprimé ni ignoré.
 
-- [ ] T001 Depuis la racine de `main` à jour, lancer `./check.sh` (seul le back-end est vérifié : `frontend/package.json` n'existe pas encore) et constater qu'il passe ; tout échec est traité avant de commencer (principe II, principe V)
-- [ ] T002 [P] Enregistrer la liste des tests existants (`cargo test --locked -- --list`) dans `specs/003-booking-web-ui/verification/tests-reference-avant-003.txt` et la committer : c'est l'état durable que lit T102 (principe II, « un test ne DOIT jamais être supprimé »)
+- [X] T001 Depuis la racine de `main` à jour, lancer `./check.sh` (seul le back-end est vérifié : `frontend/package.json` n'existe pas encore) et constater qu'il passe ; tout échec est traité avant de commencer (principe II, principe V)
+- [X] T002 [P] Enregistrer la liste des tests existants (`cargo test --locked -- --list`) dans `specs/003-booking-web-ui/verification/tests-reference-avant-003.txt` et la committer : c'est l'état durable que lit T102 (principe II, « un test ne DOIT jamais être supprimé »)
 
 **Point de contrôle** : base verte, liste de référence versionnée. Fusion possible (seul un
 fichier de `specs/` est ajouté).
