@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Api, ApiResult, Reservation, Room } from "./api";
+import { formatBooked } from "./messages";
 
 const TODAY = "2027-01-15";
 
@@ -30,20 +31,46 @@ function deferred() {
  * Api simulée en mémoire (research.md W5) : salles Atlas et Borée ; la journée de
  * `"{salle} {date}"` est lue dans `days` (vide par défaut). `listDay` est un espion.
  */
-function fakeApi(days: Record<string, Reservation[] | Promise<DayResult>> = {}) {
+function fakeApi(
+  days: Record<string, Reservation[] | Promise<DayResult>> = {},
+  bookImpl: Api["book"] = async () => ({ kind: "unreachable" }),
+) {
   const listDay = vi.fn((room: string, date: string): Promise<DayResult> => {
     const day = days[`${room} ${date}`];
     if (day instanceof Promise) return day;
     return Promise.resolve({ kind: "ok", value: day ?? [] });
   });
+  const book = vi.fn(bookImpl);
   const api: Api = {
     listRooms: async () => ({ kind: "ok", value: rooms }),
     listDay,
-    book: async () => ({ kind: "unreachable" }),
+    book,
     cancel: async () => ({ kind: "unreachable" }),
   };
-  return { api, listDay };
+  return { api, listDay, book };
 }
+
+/** Sélectionne une valeur dans une liste ou un champ trouvé par son libellé. */
+function choose(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+/** Options d'une liste trouvée par son libellé : `[valeur, texte]`. */
+function optionsOf(label: string): [string, string][] {
+  const select = screen.getByLabelText(label) as HTMLSelectElement;
+  return Array.from(select.options).map((o) => [o.value, o.textContent ?? ""]);
+}
+
+/** Valeur d'un contrôle trouvé par son libellé. */
+function valueOf(label: string): string {
+  return (screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement).value;
+}
+
+/** Les 48 heures attendues, par 30 minutes (FR-015). */
+const HOURS = Array.from(
+  { length: 48 },
+  (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 === 0 ? "00" : "30"}`,
+);
 
 function renderApp(api: Api) {
   return render(<App api={api} today={() => TODAY} />);
@@ -168,5 +195,115 @@ describe("f003 — App", () => {
     expect(listDay).toHaveBeenLastCalledWith("Atlas", "2027-01-14");
     await screen.findByRole("table");
     expect(tableRows().map((r) => r.slice(0, 4))).toEqual([["4", "16:00", "17:00", "2"]]);
+  });
+
+  it("US2-1, US2-2, SC-003 : réservation acceptée, confirmation et vue relue", async () => {
+    const existing = resa(1, "14:00", "15:00");
+    const days: Record<string, Reservation[]> = { [`Atlas ${TODAY}`]: [existing] };
+    const booked = resa(2, "09:00", "10:00", { participants: 5 });
+    const { api, listDay, book } = fakeApi(days, async () => {
+      days[`Atlas ${TODAY}`] = [booked, existing];
+      return { kind: "ok", value: booked };
+    });
+    renderApp(api);
+    await screen.findByRole("table");
+    expect(listDay).toHaveBeenCalledTimes(1);
+
+    choose("Heure de début", "09:00");
+    choose("Heure de fin", "10:00");
+    choose("Nombre de participants", "5");
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+
+    const confirmation = await screen.findByText(formatBooked(booked));
+    expect(confirmation.getAttribute("role")).toBe("status");
+    expect(book).toHaveBeenCalledTimes(1);
+    await screen.findByText("09:00");
+    expect(listDay).toHaveBeenCalledTimes(2);
+    expect(tableRows().map((r) => r[1])).toEqual(["09:00", "14:00"]);
+    expect(valueOf("Heure de début")).toBe("");
+    expect(valueOf("Heure de fin")).toBe("");
+    expect(valueOf("Nombre de participants")).toBe("");
+    const room = screen.getByLabelText("Salle") as HTMLSelectElement;
+    expect(room.selectedOptions[0]?.textContent).toBe("Atlas (8 places)");
+    expect(valueOf("Date")).toBe(TODAY);
+  });
+
+  it("US2-3, FR-006 : la salle et la date affichées sont envoyées, participants convertis", async () => {
+    const { api, book } = fakeApi({}, async (room, payload) => ({
+      kind: "ok",
+      value: resa(3, String(payload.start), String(payload.end), {
+        room,
+        date: payload.date,
+        participants: Number(payload.participants),
+      }),
+    }));
+    renderApp(api);
+    await screen.findByText("Aucune réservation pour cette salle ce jour-là.");
+    choose("Salle", "Borée");
+    choose("Date", "2027-01-16");
+    await screen.findByRole("heading", { level: 2, name: "Réservations du 2027-01-16 — Borée" });
+    choose("Heure de début", "10:00");
+    choose("Heure de fin", "11:30");
+    choose("Nombre de participants", " 3 ");
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+    await screen.findByRole("button", { name: "Réserver" });
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(book).toHaveBeenCalledWith("Borée", {
+      date: "2027-01-16",
+      start: "10:00",
+      end: "11:30",
+      participants: 3,
+    });
+  });
+
+  it("US4-3, FR-015, CL5 : heures choisies dans deux listes identiques par 30 minutes", async () => {
+    renderApp(fakeApi().api);
+    await screen.findByLabelText("Heure de début");
+    for (const label of ["Heure de début", "Heure de fin"]) {
+      expect(screen.getByLabelText(label).tagName).toBe("SELECT");
+    }
+    const expected = [["", "non choisi"], ...HOURS.map((h) => [h, h])];
+    expect(optionsOf("Heure de début")).toEqual(expected);
+    expect(optionsOf("Heure de fin")).toEqual(expected);
+    expect(optionsOf("Heure de début")).toHaveLength(49);
+    choose("Heure de début", "14:00");
+    expect(valueOf("Heure de début")).toBe("14:00");
+    expect(optionsOf("Heure de fin")).toEqual(expected);
+  });
+
+  it("FR-013, CL3, P3 : une seule demande, contrôles désactivés pendant la demande", async () => {
+    let answer: (value: ApiResult<Reservation>) => void = () => {};
+    const { api, book } = fakeApi(
+      {},
+      () =>
+        new Promise<ApiResult<Reservation>>((r) => {
+          answer = r;
+        }),
+    );
+    renderApp(api);
+    await screen.findByText("Aucune réservation pour cette salle ce jour-là.");
+    choose("Heure de début", "10:00");
+    choose("Heure de fin", "11:00");
+    choose("Nombre de participants", "2");
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Réserv/ }));
+    expect(book).toHaveBeenCalledTimes(1);
+
+    const busy = screen.getByRole("button", { name: "Réservation en cours…" }) as HTMLButtonElement;
+    expect(busy.disabled).toBe(true);
+    const controls = ["Salle", "Date", "Heure de début", "Heure de fin", "Nombre de participants"];
+    for (const label of controls) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).disabled).toBe(true);
+    }
+
+    await act(async () => {
+      answer({ kind: "ok", value: resa(9, "10:00", "11:00", { participants: 2 }) });
+    });
+    const ready = screen.getByRole("button", { name: "Réserver" }) as HTMLButtonElement;
+    expect(ready.disabled).toBe(false);
+    for (const label of controls) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).disabled).toBe(false);
+    }
+    expect(book).toHaveBeenCalledTimes(1);
   });
 });

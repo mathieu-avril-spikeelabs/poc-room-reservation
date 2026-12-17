@@ -133,4 +133,37 @@ describe("f003 — state", () => {
     expect(byRoom.day).toEqual({ status: "loading", afterAction: false });
     expect(byRoom.daySeq).toBe(byDate.daySeq + 1);
   });
+
+  it("FR-013, CL3 : demande unique", () => {
+    const loaded = reduce(initial("2027-01-15"), { type: "roomsLoaded", rooms });
+    const withMessage: ScreenState = {
+      ...loaded,
+      message: { kind: "refused", message: "Créneau déjà réservé" },
+    };
+    const first = reduce(withMessage, { type: "bookSubmitted" });
+    expect(first.pending).toEqual({ action: "book" });
+    expect(first.message).toBeNull();
+    const second = reduce(first, { type: "bookSubmitted" });
+    expect(second).toBe(first);
+  });
+
+  it("FR-008, W9 : réservation acceptée", () => {
+    let state = reduce(initial("2027-01-15"), { type: "roomsLoaded", rooms });
+    state = reduce(state, { type: "dayLoaded", seq: state.daySeq, reservations: [] });
+    state = reduce(state, { type: "fieldChanged", field: "start", value: "10:00" });
+    state = reduce(state, { type: "fieldChanged", field: "end", value: "11:00" });
+    state = reduce(state, { type: "fieldChanged", field: "participants", value: "5" });
+    expect(state.form).toEqual({ start: "10:00", end: "11:00", participants: "5" });
+    const submitted = reduce(state, { type: "bookSubmitted" });
+    expect(submitted.pending).toEqual({ action: "book" });
+
+    const accepted = reduce(submitted, { type: "bookAccepted", reservation });
+    expect(accepted.pending).toBeNull();
+    expect(accepted.message).toEqual({ kind: "booked", reservation });
+    expect(accepted.form).toEqual({ start: "", end: "", participants: "" });
+    expect(accepted.room).toBe("Atlas");
+    expect(accepted.date).toBe("2027-01-15");
+    expect(accepted.day).toEqual({ status: "loading", afterAction: true });
+    expect(accepted.daySeq).toBe(submitted.daySeq + 1);
+  });
 });
