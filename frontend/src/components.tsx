@@ -59,24 +59,26 @@ type DayViewProps = {
   /** Toute demande en cours désactive les boutons d'annulation (FR-013, plan.md P3). */
   disabled: boolean;
   onCancel: (reservation: Reservation) => void;
+  /** « Réessayer » après une journée injoignable (FR-011). */
+  onRetry: () => void;
 };
 
 /**
  * Journée d'une salle (FR-004, FR-005, contracts/ui.md §1–§2) : réservations dans l'ordre fourni
  * par le système (SC-006), état de chargement distinct de la journée vide.
  */
-export function DayView({ room, date, day, disabled, onCancel }: DayViewProps) {
+export function DayView({ room, date, day, disabled, onCancel, onRetry }: DayViewProps) {
   return (
     <section>
       <h2>
         Réservations du {date} — {room}
       </h2>
-      <DayContent day={day} disabled={disabled} onCancel={onCancel} />
+      <DayContent day={day} disabled={disabled} onCancel={onCancel} onRetry={onRetry} />
     </section>
   );
 }
 
-function DayContent({ day, disabled, onCancel }: Omit<DayViewProps, "room" | "date">) {
+function DayContent({ day, disabled, onCancel, onRetry }: Omit<DayViewProps, "room" | "date">) {
   switch (day.status) {
     case "loading":
       return <p role="status">Chargement…</p>;
@@ -118,10 +120,37 @@ function DayContent({ day, disabled, onCancel }: Omit<DayViewProps, "room" | "da
           </tbody>
         </table>
       );
-    default:
-      // `refused` et `unreachable` : livrés par US4, pas encore produits par le réducteur.
-      return null;
+    // P1, FR-010 : refus d'une consultation, motif du système tel quel.
+    case "refused":
+      return <p role="status">{day.message}</p>;
+    // FR-011, CL7 : indisponibilité, jamais une journée vide trompeuse (contracts/ui.md §2).
+    case "unreachable":
+      return (
+        <Unavailable
+          text={
+            day.afterAction
+              ? "La vue de la journée n'a pas pu être mise à jour : le système de réservation est injoignable."
+              : "Le système de réservation est injoignable : impossible d'afficher les réservations."
+          }
+          disabled={disabled}
+          onRetry={onRetry}
+        />
+      );
   }
+}
+
+type UnavailableProps = { text: string; disabled?: boolean; onRetry: () => void };
+
+/** Texte d'indisponibilité et bouton « Réessayer » (FR-011, plan.md P4, contracts/ui.md §2). */
+export function Unavailable({ text, disabled = false, onRetry }: UnavailableProps) {
+  return (
+    <div>
+      <p role="status">{text}</p>
+      <button type="button" disabled={disabled} onClick={onRetry}>
+        Réessayer
+      </button>
+    </div>
+  );
 }
 
 type CancelConfirmationProps = {
@@ -242,7 +271,8 @@ export function BookingForm({ form, busy, disabled, onField, onSubmit }: Booking
 }
 
 /**
- * Message de la dernière action, un seul à la fois (FR-008, FR-012, contracts/ui.md §3).
+ * Message de la dernière action, un seul à la fois (FR-008, FR-009, FR-011, FR-012,
+ * contracts/ui.md §3).
  */
 export function ActionMessage({ message }: { message: ActionMessageState | null }) {
   if (message === null) return null;
@@ -251,8 +281,17 @@ export function ActionMessage({ message }: { message: ActionMessageState | null 
       return <div role="status">{formatBooked(message.reservation)}</div>;
     case "cancelled":
       return <div role="status">{formatCancelled(message.reservation)}</div>;
-    default:
-      // `refused` et `unreachable` (US4) : pas encore produits par le réducteur.
-      return null;
+    // FR-009 : motif du système, tel quel.
+    case "refused":
+      return <div role="alert">{message.message}</div>;
+    // FR-011, US4-8 : indisponibilité, distincte de tout refus ; résultat non confirmé.
+    case "unreachable":
+      return (
+        <div role="alert">
+          {message.action === "book"
+            ? "Le système de réservation est injoignable : la réservation n'a pas pu être confirmée. Vérifiez la journée avant de réessayer."
+            : "Le système de réservation est injoignable : l'annulation n'a pas pu être confirmée. Vérifiez la journée avant de réessayer."}
+        </div>
+      );
   }
 }

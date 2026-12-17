@@ -6,6 +6,7 @@ import {
   CancelConfirmation,
   DayView,
   RoomDayPicker,
+  Unavailable,
 } from "./components";
 import { toParticipants } from "./slots";
 import { initial, reduce } from "./state";
@@ -20,8 +21,11 @@ export type AppProps = { api: Api; today: () => string };
 export function App({ api, today }: AppProps) {
   const [state, dispatch] = useReducer(reduce, today(), initial);
 
-  // Au montage : liste des salles (FR-001, FR-002). Un résultat arrivé après le démontage est ignoré.
+  // Au montage, puis à chaque « Réessayer » (`rooms` repassé en chargement) : liste des salles
+  // (FR-001, FR-002, FR-011, P4). Un résultat arrivé après le démontage est ignoré.
+  const roomsLoading = state.rooms.status === "loading";
   useEffect(() => {
+    if (!roomsLoading) return;
     let active = true;
     api.listRooms().then((result) => {
       if (!active) return;
@@ -34,7 +38,7 @@ export function App({ api, today }: AppProps) {
     return () => {
       active = false;
     };
-  }, [api]);
+  }, [api, roomsLoading]);
 
   // À chaque nouvelle demande de journée (`daySeq`) : lecture de la journée (FR-004, CL2).
   const dayRoom = state.day.status === "loading" ? state.room : null;
@@ -125,6 +129,7 @@ export function App({ api, today }: AppProps) {
               day={state.day}
               disabled={busy}
               onCancel={(reservation) => dispatch({ type: "cancelRequested", reservation })}
+              onRetry={() => dispatch({ type: "dayRetry" })}
             />
           )}
           {state.confirmCancel !== null && (
@@ -147,7 +152,13 @@ export function App({ api, today }: AppProps) {
         </>
       ) : state.rooms.status === "loading" ? (
         <p role="status">Chargement des salles…</p>
-      ) : null}
+      ) : (
+        // US4-9 : ni liste de salles ni journée ; « Réessayer » recharge les salles.
+        <Unavailable
+          text="Le système de réservation est injoignable : impossible d'afficher la liste des salles."
+          onRetry={() => dispatch({ type: "roomsRetry" })}
+        />
+      )}
     </main>
   );
 }

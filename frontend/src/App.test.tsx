@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Api, ApiResult, Reservation, Room } from "./api";
+import { type Api, type ApiResult, createHttpApi, type Reservation, type Room } from "./api";
 import { formatBooked, formatCancelled } from "./messages";
 
 const TODAY = "2027-01-15";
@@ -35,6 +35,7 @@ function fakeApi(
   days: Record<string, Reservation[] | Promise<DayResult>> = {},
   bookImpl: Api["book"] = async () => ({ kind: "unreachable" }),
   cancelImpl: Api["cancel"] = async () => ({ kind: "unreachable" }),
+  roomsImpl: Api["listRooms"] = async () => ({ kind: "ok", value: rooms }),
 ) {
   const listDay = vi.fn((room: string, date: string): Promise<DayResult> => {
     const day = days[`${room} ${date}`];
@@ -43,13 +44,14 @@ function fakeApi(
   });
   const book = vi.fn(bookImpl);
   const cancel = vi.fn(cancelImpl);
+  const listRooms = vi.fn(roomsImpl);
   const api: Api = {
-    listRooms: async () => ({ kind: "ok", value: rooms }),
+    listRooms,
     listDay,
     book,
     cancel,
   };
-  return { api, listDay, book, cancel };
+  return { api, listDay, book, cancel, listRooms };
 }
 
 /** Sélectionne une valeur dans une liste ou un champ trouvé par son libellé. */
@@ -360,5 +362,357 @@ describe("f003 — App", () => {
     expect(listDay).toHaveBeenCalledTimes(2);
     expect(tableRows().map((r) => r[1])).toEqual(["09:00"]);
     expect(screen.queryByRole("group")).toBeNull();
+  });
+
+  /** Refus du système (corps `{code, message}` de 001 ou 002). */
+  function refusal(code: string, message: string): ApiResult<Reservation> {
+    return { kind: "refused", code, message };
+  }
+
+  const SLOT_TAKEN =
+    "Créneau déjà réservé : la salle est déjà réservée sur une partie du créneau demandé.";
+  const BOOK_DOWN =
+    "Le système de réservation est injoignable : la réservation n'a pas pu être confirmée. Vérifiez la journée avant de réessayer.";
+  const CANCEL_DOWN =
+    "Le système de réservation est injoignable : l'annulation n'a pas pu être confirmée. Vérifiez la journée avant de réessayer.";
+  const ROOMS_DOWN =
+    "Le système de réservation est injoignable : impossible d'afficher la liste des salles.";
+  const DAY_DOWN =
+    "Le système de réservation est injoignable : impossible d'afficher les réservations.";
+  const VIEW_STALE =
+    "La vue de la journée n'a pas pu être mise à jour : le système de réservation est injoignable.";
+  const EMPTY_DAY = "Aucune réservation pour cette salle ce jour-là.";
+
+  it("US4-1, FR-009, SC-004 : refus affiché tel quel, saisie et vue conservées", async () => {
+    const { api, listDay, book } = fakeApi(
+      { [`Atlas ${TODAY}`]: [resa(1, "10:00", "11:00")] },
+      async () => refusal("SLOT_ALREADY_BOOKED", SLOT_TAKEN),
+    );
+    renderApp(api);
+    await screen.findByRole("table");
+    choose("Heure de début", "10:30");
+    choose("Heure de fin", "11:30");
+    choose("Nombre de participants", "3");
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(SLOT_TAKEN);
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(controlValue("Heure de début")).toBe("10:30");
+    expect(controlValue("Heure de fin")).toBe("11:30");
+    expect(controlValue("Nombre de participants")).toBe("3");
+    expect(tableRows().map((r) => r.slice(0, 3))).toEqual([["1", "10:00", "11:00"]]);
+    expect(listDay).toHaveBeenCalledTimes(1);
+  });
+
+  it("US4-2, US4-4, US4-5, CL5, CL6, CL11 : chaque refus affiché tel quel, rien n'est bloqué", async () => {
+    const cases: [string, string, string, string, string][] = [
+      [
+        "CAPACITY_EXCEEDED",
+        "Capacité dépassée : la salle accueille au maximum 8 participants.",
+        "10:00",
+        "11:00",
+        "9",
+      ],
+      [
+        "SLOT_IN_PAST",
+        "Créneau dans le passé : le créneau demandé est déjà terminé.",
+        "08:00",
+        "09:00",
+        "2",
+      ],
+      [
+        "INVALID_SLOT",
+        "Créneau invalide : l'heure de fin doit être strictement postérieure à l'heure de début, le même jour.",
+        "14:00",
+        "13:00",
+        "2",
+      ],
+      [
+        "INVALID_PARTICIPANTS",
+        "Nombre de participants invalide : il doit être un entier strictement positif.",
+        "10:00",
+        "11:00",
+        "0",
+      ],
+      [
+        "MISALIGNED_TIMES",
+        "Horaires non alignés : le début et la fin doivent tomber sur une tranche de 30 minutes (minutes à 00 ou 30).",
+        "10:00",
+        "11:00",
+        "2",
+      ],
+    ];
+    let next = 0;
+    const { api, book } = fakeApi({}, async () => {
+      const [code, message] = cases[next];
+      return refusal(code, message);
+    });
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    for (const [i, [, message, start, end, participants]] of cases.entries()) {
+      next = i;
+      choose("Heure de début", start);
+      choose("Heure de fin", end);
+      choose("Nombre de participants", participants);
+      fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+      expect((await screen.findByRole("alert")).textContent).toBe(message);
+      expect(book).toHaveBeenCalledTimes(i + 1);
+      expect(controlValue("Heure de début")).toBe(start);
+      expect(controlValue("Heure de fin")).toBe(end);
+      expect(controlValue("Nombre de participants")).toBe(participants);
+    }
+  });
+
+  it("US4-6, US4-7, CL8 : refus d'annulation affichés tels quels, ligne conservée", async () => {
+    const ENDED = "Réservation terminée : une réservation déjà terminée ne peut plus être annulée.";
+    const UNKNOWN = "Réservation inconnue : aucune réservation ne porte ce numéro.";
+    const answers = [
+      refusal("RESERVATION_ENDED", ENDED),
+      refusal("RESERVATION_NOT_FOUND", UNKNOWN),
+    ];
+    const { api, cancel } = fakeApi(
+      { [`Atlas ${TODAY}`]: [resa(3, "08:00", "09:00")] },
+      undefined,
+      async () => answers[cancel.mock.calls.length - 1],
+    );
+    renderApp(api);
+    await screen.findByRole("table");
+    // CL8 : une réservation terminée propose bien « Annuler ».
+    for (const expected of [ENDED, UNKNOWN]) {
+      fireEvent.click(screen.getByRole("button", { name: "Annuler la réservation n° 3" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirmer l'annulation" }));
+      await screen.findByText(expected);
+      expect(screen.getByRole("alert").textContent).toBe(expected);
+      expect(tableRows().map((r) => r[0])).toEqual(["3"]);
+    }
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("US4-8, CL10, SC-005 : réservation injoignable, puis nouvel essai sans ressaisie", async () => {
+    let up = false;
+    const booked = resa(2, "10:00", "11:00", { participants: 3 });
+    const { api, book } = fakeApi({}, async () =>
+      up ? { kind: "ok", value: booked } : { kind: "unreachable" },
+    );
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    choose("Heure de début", "10:00");
+    choose("Heure de fin", "11:00");
+    choose("Nombre de participants", "3");
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(BOOK_DOWN);
+    expect(alert.textContent).not.toMatch(/refus/i);
+    expect(screen.queryByText(/confirmée :/)).toBeNull();
+    expect(controlValue("Heure de début")).toBe("10:00");
+    expect(controlValue("Heure de fin")).toBe("11:00");
+    expect(controlValue("Nombre de participants")).toBe("3");
+
+    up = true;
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+    await screen.findByText(formatBooked(booked));
+    expect(book).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("US4-9, CL10, P4 : salles puis journée injoignables, « Réessayer »", async () => {
+    let up = false;
+    const days: Record<string, Reservation[] | Promise<DayResult>> = {};
+    const { api, listRooms, listDay } = fakeApi({ ...days }, undefined, undefined, async () =>
+      up ? { kind: "ok", value: rooms } : { kind: "unreachable" },
+    );
+    renderApp(api);
+    expect((await screen.findByText(ROOMS_DOWN)).textContent).toBe(ROOMS_DOWN);
+    expect(screen.queryByLabelText("Salle")).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: /^Réservations du/ })).toBeNull();
+    expect(listDay).not.toHaveBeenCalled();
+
+    up = true;
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await screen.findByText(EMPTY_DAY);
+    expect(listRooms).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Salle")).toBeTruthy();
+    expect(screen.queryByText(ROOMS_DOWN)).toBeNull();
+
+    listDay.mockImplementation(async () => ({ kind: "unreachable" }));
+    choose("Date", "2027-01-16");
+    await screen.findByText(DAY_DOWN);
+    expect(screen.queryByText(EMPTY_DAY)).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    const calls = listDay.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    await screen.findByText(DAY_DOWN);
+    expect(listDay).toHaveBeenCalledTimes(calls + 1);
+    expect(listDay).toHaveBeenLastCalledWith("Atlas", "2027-01-16");
+  });
+
+  it("FR-011, SC-005 : annulation injoignable", async () => {
+    const { api, cancel } = fakeApi({ [`Atlas ${TODAY}`]: [resa(7, "10:00", "11:00")] });
+    renderApp(api);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Annuler la réservation n° 7" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer l'annulation" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(CANCEL_DOWN);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(tableRows().map((r) => r[0])).toEqual(["7"]);
+    expect(screen.queryByText(/annulée :/)).toBeNull();
+  });
+
+  it("P1, FR-010 : journée refusée (date vidée), motif affiché", async () => {
+    const INVALID = "Requête invalide : la date doit être au format AAAA-MM-JJ.";
+    const { api, listDay } = fakeApi({
+      "Atlas ": Promise.resolve({ kind: "refused", code: "INVALID_REQUEST", message: INVALID }),
+    });
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    choose("Date", "");
+    await screen.findByText(INVALID);
+    expect(listDay).toHaveBeenLastCalledWith("Atlas", "");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText(EMPTY_DAY)).toBeNull();
+  });
+
+  it("US4-10, FR-012 : la confirmation remplace le refus", async () => {
+    const booked = resa(2, "11:00", "12:00", { participants: 3 });
+    const { api } = fakeApi({ [`Atlas ${TODAY}`]: [resa(1, "10:00", "11:00")] }, async (_r, p) =>
+      p.start === "10:30"
+        ? refusal("SLOT_ALREADY_BOOKED", SLOT_TAKEN)
+        : { kind: "ok", value: booked },
+    );
+    renderApp(api);
+    await screen.findByRole("table");
+    choose("Heure de début", "10:30");
+    choose("Heure de fin", "11:30");
+    choose("Nombre de participants", "3");
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+    await screen.findByText(SLOT_TAKEN);
+
+    choose("Heure de début", "11:00");
+    choose("Heure de fin", "12:00");
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+    await screen.findByText(formatBooked(booked));
+    expect(screen.queryByText(SLOT_TAKEN)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("CL9, W6 : délai de 10 s dépassé", async () => {
+    vi.useFakeTimers();
+    try {
+      let late: (r: Response) => void = () => {};
+      const fetchMock = vi.fn<typeof fetch>((input, init) => {
+        const url = String(input);
+        if (init?.method === "POST") {
+          return new Promise<Response>((r) => {
+            late = r;
+          });
+        }
+        if (url === "/api/rooms") return Promise.resolve(new Response(JSON.stringify(rooms)));
+        return Promise.resolve(new Response(JSON.stringify({ reservations: [] })));
+      });
+      render(<App api={createHttpApi(fetchMock)} today={() => TODAY} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText(EMPTY_DAY)).toBeTruthy();
+      choose("Heure de début", "10:00");
+      choose("Heure de fin", "11:00");
+      choose("Nombre de participants", "3");
+      fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(9_999);
+      });
+      expect(screen.queryByRole("alert")).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(screen.getByRole("alert").textContent).toBe(BOOK_DOWN);
+      const submit = screen.getByRole("button", { name: "Réserver" }) as HTMLButtonElement;
+      expect(submit.disabled).toBe(false);
+      expect(controlValue("Heure de début")).toBe("10:00");
+      expect(controlValue("Nombre de participants")).toBe("3");
+
+      // Réponse 201 tardive : sans effet.
+      const body = JSON.stringify(resa(9, "10:00", "11:00", { participants: 3 }));
+      await act(async () => {
+        late(new Response(body, { status: 201 }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByRole("alert").textContent).toBe(BOOK_DOWN);
+      expect(screen.queryByText(/confirmée :/)).toBeNull();
+      expect(controlValue("Heure de début")).toBe("10:00");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("CL7, FR-011 : vue non mise à jour après une réservation acceptée", async () => {
+    const booked = resa(2, "10:00", "11:00", { participants: 3 });
+    const { api, listDay } = fakeApi({}, async () => ({ kind: "ok", value: booked }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    listDay.mockImplementation(async () => ({ kind: "unreachable" }));
+    choose("Heure de début", "10:00");
+    choose("Heure de fin", "11:00");
+    choose("Nombre de participants", "3");
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+    await screen.findByText(VIEW_STALE);
+    expect(screen.getByText(formatBooked(booked)).getAttribute("role")).toBe("status");
+    expect(screen.getByRole("button", { name: "Réessayer" })).toBeTruthy();
+    expect(screen.queryByText(EMPTY_DAY)).toBeNull();
+  });
+
+  it("CL4, FR-010, W7 : champ vide transmis tel quel", async () => {
+    const INVALID = "Requête invalide : corps de requête illisible.";
+    const { api, book } = fakeApi({}, async () => refusal("INVALID_REQUEST", INVALID));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    choose("Heure de fin", "11:00");
+    expect(controlValue("Heure de début")).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(INVALID);
+    expect(book).toHaveBeenCalledWith("Atlas", {
+      date: TODAY,
+      start: "",
+      end: "11:00",
+      participants: "",
+    });
+    expect(controlValue("Heure de début")).toBe("");
+    expect(controlValue("Heure de fin")).toBe("11:00");
+    expect(controlValue("Nombre de participants")).toBe("");
+  });
+
+  it("FR-014 : libellés visibles, éléments natifs", async () => {
+    const { api } = fakeApi(
+      { [`Atlas ${TODAY}`]: [resa(7, "10:00", "11:00")] },
+      undefined,
+      undefined,
+    );
+    renderApp(api);
+    await screen.findByRole("table");
+    const tags: Record<string, string> = {
+      Salle: "SELECT",
+      Date: "INPUT",
+      "Heure de début": "SELECT",
+      "Heure de fin": "SELECT",
+      "Nombre de participants": "INPUT",
+    };
+    for (const [label, tag] of Object.entries(tags)) {
+      expect(screen.getByLabelText(label).tagName).toBe(tag);
+    }
+    expect(screen.getByRole("button", { name: "Réserver" }).tagName).toBe("BUTTON");
+    fireEvent.click(screen.getByRole("button", { name: "Annuler la réservation n° 7" }));
+    expect(screen.getByRole("button", { name: "Confirmer l'annulation" }).tagName).toBe("BUTTON");
+    expect(screen.getByRole("button", { name: "Renoncer" }).tagName).toBe("BUTTON");
+    fireEvent.click(screen.getByRole("button", { name: "Renoncer" }));
+
+    // « Réessayer » : journée injoignable.
+    cleanup();
+    const down = fakeApi();
+    down.listDay.mockImplementation(async () => ({ kind: "unreachable" }));
+    renderApp(down.api);
+    expect((await screen.findByRole("button", { name: "Réessayer" })).tagName).toBe("BUTTON");
   });
 });
