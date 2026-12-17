@@ -2,7 +2,8 @@
 
 Interface web en TypeScript + React, servie par Vite en développement
 ([`specs/003-booking-web-ui/`](../specs/003-booking-web-ui/)). Elle ne contient aucune règle
-métier : toutes les décisions viennent de l'API ([`contracts/openapi.yaml`](../contracts/openapi.yaml)).
+métier : toutes les décisions viennent de l'API ([`contracts/openapi.yaml`](../contracts/openapi.yaml),
+version `1.2.0`, qui ajoute `GET /rooms`).
 
 ## Prérequis
 
@@ -42,3 +43,15 @@ les tests de 003 :
 ```sh
 npx vitest run -t f003
 ```
+
+## Essai réel
+
+Avant une PR qui modifie le comportement (section « Essai réel » de [`CLAUDE.md`](../CLAUDE.md)),
+l'API et le serveur Vite étant lancés, l'essai est réparti en deux rôles
+([`quickstart.md` §2 bis](../specs/003-booking-web-ui/quickstart.md)) :
+
+- **agent** (sans navigateur) : vérification par `curl` à travers le proxy — page servie en `200`
+  avec `<div id="root">`, `curl http://127.0.0.1:5173/api/rooms`, requêtes valides et invalides
+  via `/api` —, puis arrêt de tous les processus lancés ;
+- **relecteur humain** : parcours dans un navigateur des 17 scénarios de
+  [`quickstart.md` §4](../specs/003-booking-web-ui/quickstart.md) sur la PR finale `sdd:done`.
