@@ -55,15 +55,24 @@ motive est l'objectif pédagogique central de la démarche.
 
 ### V. Exécutable partout
 
-- Le projet DOIT s'installer et passer ses tests sous Linux, y compris dans des sessions
-  cloud éphémères, sans configuration manuelle préalable.
-- L'installation et l'exécution des tests DOIVENT tenir en une seule commande, documentée
-  dans le README.
+- Le projet DOIT s'installer et passer ses vérifications sous Linux, y compris dans des
+  sessions cloud éphémères, sans configuration manuelle préalable.
+- Le projet comporte plusieurs parties (back-end Rust, front-end TypeScript/React à venir).
+  L'installation et toutes les vérifications de chaque partie (formatage, lint, tests)
+  DOIVENT se lancer avec une seule commande à la racine du dépôt, `./check.sh`, documentée
+  dans le README ; la commande échoue dès qu'une vérification échoue.
+- La CI DOIT exécuter cette même commande `./check.sh`, et non une liste de vérifications
+  dupliquée qui pourrait diverger.
+- Chaque partie PEUT aussi avoir ses commandes propres (tests ciblés, serveur de
+  développement…), documentées dans `CLAUDE.md` ; `./check.sh` reste la référence avant
+  tout merge.
 - Aucune étape ne DOIT dépendre d'un service externe non disponible localement (base de
-  données distante, API tierce) pour exécuter la suite de tests.
+  données distante, API tierce) pour exécuter les vérifications.
 
 **Justification** : un environnement neuf doit pouvoir reproduire le projet en quelques
-secondes, pour les apprenants comme pour les agents automatisés.
+secondes, pour les apprenants comme pour les agents automatisés ; une commande unique,
+partagée par les développeurs et la CI, garantit que « vert en local » signifie « vert en CI »
+quelle que soit la partie modifiée.
 
 ## Contraintes du projet
 
@@ -83,8 +92,9 @@ secondes, pour les apprenants comme pour les agents automatisés.
 3. **Découper** (`/speckit-tasks`) : chaque tâche référence une exigence ; les tâches de
    test précèdent les tâches d'implémentation correspondantes.
 4. **Implémenter** (`/speckit-implement`) : tests d'abord, constatés en échec, puis code.
-5. **Valider avant merge** : la suite de tests passe via la commande unique du README, les
-   commits respectent Conventional Commits, et la spec reflète le comportement livré.
+5. **Valider avant merge** : `./check.sh` passe à la racine (formatage, lint et tests de
+   chaque partie), les commits respectent Conventional Commits, et la spec reflète le
+   comportement livré.
 
 ## Governance
 
@@ -102,4 +112,4 @@ secondes, pour les apprenants comme pour les agents automatisés.
   (tests), III (spec à jour) et IV (traçabilité) ; toute dérogation DOIT être justifiée par
   écrit dans le plan de la fonctionnalité.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-14
+**Version**: 1.1.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-17
