@@ -202,9 +202,10 @@ pub enum CancellationRefusal {
 ///
 /// 1. une réservation de `existing` porte le numéro `number` ;
 /// 2. sa fin est postérieure à `now` (une réservation en cours est annulable).
-// Squelette (tâche T007) : paramètres pas encore lus ; l'autorisation est retirée quand les
-// règles sont implémentées (T034, T051).
-#[allow(unused_variables)]
+#[expect(
+    unused_variables,
+    reason = "squelette : paramètres utilisés à partir de T034/T051"
+)]
 pub fn validate_cancellation(
     number: u64,
     existing: &[Reservation],
