@@ -130,7 +130,13 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
         },
         true,
       );
-    // `bookRefused`, `bookUnreachable` et les autres événements : livrés par US3 et US4.
+    // FR-013, provisoire jusqu'à US4 : la demande n'est plus en cours, les contrôles sont
+    // réactivés ; saisie et journée inchangées, motif et message d'indisponibilité pas encore
+    // affichés (tasks.md « Livraison incrémentale »).
+    case "bookRefused":
+    case "bookUnreachable":
+      return state.pending?.action === "book" ? { ...state, pending: null } : state;
+    // Les autres événements : livrés par US3 et US4.
     default:
       return state;
   }
