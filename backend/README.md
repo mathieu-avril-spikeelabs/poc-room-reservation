@@ -54,10 +54,8 @@ Points d'accès :
 
 ## Pour aller plus loin
 
-- Contrat de référence de l'API (OpenAPI, version 1.1.0) :
-  [`specs/002-booking-cancellation/contracts/openapi.yaml`](../specs/002-booking-cancellation/contracts/openapi.yaml).
-  Le contrat 1.0.0 de [`specs/001-room-booking/`](../specs/001-room-booking/contracts/openapi.yaml)
-  est conservé comme trace historique.
+- Contrat de référence de l'API (OpenAPI) : [`contracts/openapi.yaml`](../contracts/openapi.yaml).
+  Les contrats des dossiers `specs/*/contracts/` sont des instantanés historiques.
 - Guides de validation pas à pas, avec les commandes `curl` :
   [`specs/001-room-booking/quickstart.md`](../specs/001-room-booking/quickstart.md) (réservation
   et consultation) et

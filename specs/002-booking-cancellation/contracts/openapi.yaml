@@ -1,3 +1,4 @@
+# Instantané historique de cette fonctionnalité. Contrat de référence : contracts/openapi.yaml
 openapi: 3.1.0
 info:
   title: API de réservation de salles de réunion (POC)
