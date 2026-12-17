@@ -167,11 +167,11 @@ numéro → `200` ; la consultation d'Atlas pour le 2027-01-15 ne la montre plus
 
 ### Tests du domaine de la User Story 2 (écrits AVANT l'implémentation) ⚠️
 
-- [ ] T023 [US2] Ajouter `f002::us2_1_annulation_avant_le_debut` dans `backend/src/domain/tests.rs` : now 2027-01-14 16:00 ; existant n° 1 Atlas 2027-01-15 10:00–11:00, 5 participants ; `validate_cancellation(1, …)` → `Ok(0)` (US2-1, FR-005)
-- [ ] T024 [US2] Ajouter `f002::us2_2_annulation_cible_la_seule_reservation_designee` dans `backend/src/domain/tests.rs` : existants n° 1 Atlas 09:00–10:00 et n° 2 Atlas 10:00–11:00 ; annuler 2 → `Ok(1)` (US2-2, CL7)
-- [ ] T025 [US2] Ajouter `f002::us2_4_annulation_en_cours` dans `backend/src/domain/tests.rs` : now 2027-01-15 10:12 ; existant n° 1 Atlas 10:00–11:00 ; annuler 1 → `Ok(0)` (US2-4, FR-005, CL1)
-- [ ] T026 [US2] Ajouter `f002::us2_5_autre_salle_non_concernee` dans `backend/src/domain/tests.rs` : existants n° 1 Atlas et n° 2 Borée 2027-01-15 10:00–11:00 ; annuler 1 → `Ok(0)` (position de la réservation d'Atlas uniquement) (US2-5)
-- [ ] T027 [US2] Ajouter `f002::cl_creneau_en_cours_libere_reservable` dans `backend/src/domain/tests.rs` : now 2027-01-15 10:12, aucune réservation existante (la réservation 10:00–11:00 a été retirée) ; `validate_booking` Atlas 10:00–11:00, 10:00–10:30 et 10:30–11:00 → `Ok` pour chacune ; **garde-fou** (règles de 001, FR-006 de 001) (CL1, FR-007)
+- [X] T023 [US2] Ajouter `f002::us2_1_annulation_avant_le_debut` dans `backend/src/domain/tests.rs` : now 2027-01-14 16:00 ; existant n° 1 Atlas 2027-01-15 10:00–11:00, 5 participants ; `validate_cancellation(1, …)` → `Ok(0)` (US2-1, FR-005)
+- [X] T024 [US2] Ajouter `f002::us2_2_annulation_cible_la_seule_reservation_designee` dans `backend/src/domain/tests.rs` : existants n° 1 Atlas 09:00–10:00 et n° 2 Atlas 10:00–11:00 ; annuler 2 → `Ok(1)` (US2-2, CL7)
+- [X] T025 [US2] Ajouter `f002::us2_4_annulation_en_cours` dans `backend/src/domain/tests.rs` : now 2027-01-15 10:12 ; existant n° 1 Atlas 10:00–11:00 ; annuler 1 → `Ok(0)` (US2-4, FR-005, CL1)
+- [X] T026 [US2] Ajouter `f002::us2_5_autre_salle_non_concernee` dans `backend/src/domain/tests.rs` : existants n° 1 Atlas et n° 2 Borée 2027-01-15 10:00–11:00 ; annuler 1 → `Ok(0)` (position de la réservation d'Atlas uniquement) (US2-5)
+- [X] T027 [US2] Ajouter `f002::cl_creneau_en_cours_libere_reservable` dans `backend/src/domain/tests.rs` : now 2027-01-15 10:12, aucune réservation existante (la réservation 10:00–11:00 a été retirée) ; `validate_booking` Atlas 10:00–11:00, 10:00–10:30 et 10:30–11:00 → `Ok` pour chacune ; **garde-fou** (règles de 001, FR-006 de 001) (CL1, FR-007)
 
 ### Tests d'API de la User Story 2 (écrits AVANT l'implémentation) ⚠️
 
