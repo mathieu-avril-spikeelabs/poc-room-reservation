@@ -9,6 +9,8 @@ Development avec Spec Kit.
   pour l'installation, les tests et le démarrage du serveur.
 - `frontend/` : à venir.
 - [`specs/`](specs/) : spécifications, plans et contrats, communs à tout le projet.
+- [`contracts/openapi.yaml`](contracts/openapi.yaml) : contrat de référence de l'API, partagé
+  par le back-end et le front-end.
 
 Le dépôt est un workspace Cargo : les commandes `cargo` (`cargo test --locked`, `cargo run`…)
 se lancent depuis la racine.
