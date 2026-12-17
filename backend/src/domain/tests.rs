@@ -569,4 +569,58 @@ mod f002 {
             );
         }
     }
+
+    // User Story 3 : refus des annulations impossibles
+
+    /// US3-1, FR-008 règle 1, CL4, CL8 : un numéro qu'aucune réservation ne porte est refusé
+    /// en réservation inconnue.
+    #[test]
+    fn us3_1_numero_inconnu() {
+        let existantes = vec![resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5)];
+        assert_eq!(
+            validate_cancellation(999, &existantes, at(d(2027, 1, 14), 16, 0)),
+            Err(CancellationRefusal::UnknownReservation)
+        );
+    }
+
+    /// US3-3, FR-008 règle 2, CL2 : une réservation terminée ne peut plus être annulée.
+    #[test]
+    fn us3_3_reservation_terminee() {
+        let existantes = vec![resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5)];
+        assert_eq!(
+            validate_cancellation(1, &existantes, at(d(2027, 1, 15), 11, 20)),
+            Err(CancellationRefusal::ReservationEnded)
+        );
+    }
+
+    /// US3-4, FR-005, CL2 : une fin égale au moment de la demande vaut réservation terminée.
+    #[test]
+    fn us3_4_fin_egale_au_moment_de_la_demande() {
+        let existantes = vec![resa(1, "Atlas", d(2027, 1, 15), h(10, 0), h(11, 0), 5)];
+        assert_eq!(
+            validate_cancellation(1, &existantes, at(d(2027, 1, 15), 11, 0)),
+            Err(CancellationRefusal::ReservationEnded)
+        );
+    }
+
+    /// CL2, FR-005 : une réservation d'un jour précédent est terminée, même si son heure de fin
+    /// est postérieure à l'heure de la demande.
+    #[test]
+    fn cl_reservation_d_un_jour_precedent_terminee() {
+        let existantes = vec![resa(1, "Atlas", d(2027, 1, 14), h(14, 0), h(15, 0), 5)];
+        assert_eq!(
+            validate_cancellation(1, &existantes, at(d(2027, 1, 15), 9, 0)),
+            Err(CancellationRefusal::ReservationEnded)
+        );
+    }
+
+    /// CL4, CL8 : sans aucune réservation, tout numéro est inconnu ; la règle 1 ne dépend pas
+    /// de `now`.
+    #[test]
+    fn cl_aucune_reservation_numero_inconnu() {
+        assert_eq!(
+            validate_cancellation(1, &[], now_default()),
+            Err(CancellationRefusal::UnknownReservation)
+        );
+    }
 }

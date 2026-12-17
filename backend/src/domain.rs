@@ -202,10 +202,6 @@ pub enum CancellationRefusal {
 ///
 /// 1. une réservation de `existing` porte le numéro `number` ;
 /// 2. sa fin est postérieure à `now` (une réservation en cours est annulable).
-#[expect(
-    unused_variables,
-    reason = "squelette : `now` est utilisé par la règle 2 à partir de T051"
-)]
 pub fn validate_cancellation(
     number: u64,
     existing: &[Reservation],
@@ -214,8 +210,15 @@ pub fn validate_cancellation(
     // 1. Réservation désignée par son numéro, unique toutes salles confondues (FR-004,
     // data-model.md `Reservation.number`).
     let Some(position) = existing.iter().position(|r| r.number == number) else {
-        todo!("règle 1 de FR-008 : réservation inconnue (T051)")
+        return Err(CancellationRefusal::UnknownReservation);
     };
+
+    // 2. Réservation non terminée, évaluée seulement après la règle 1 ; une fin égale au moment
+    // de la demande vaut réservation terminée (FR-005, FR-008).
+    let reservation = &existing[position];
+    if reservation.date.and_time(reservation.end) <= now {
+        return Err(CancellationRefusal::ReservationEnded);
+    }
     Ok(position)
 }
 

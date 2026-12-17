@@ -25,8 +25,8 @@ use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::{
-    BookingRequest, Refusal, Reservation, Room, reservations_for_day, validate_booking,
-    validate_cancellation,
+    BookingRequest, CancellationRefusal, Refusal, Reservation, Room, reservations_for_day,
+    validate_booking, validate_cancellation,
 };
 
 /// État partagé de l'application (research.md R7, R9).
@@ -61,6 +61,10 @@ pub fn router(state: AppState) -> Router {
         )
         // Annulation par le seul numéro (specs/002-booking-cancellation, FR-004, plan.md D4).
         .route("/reservations/{number}", delete(cancel_reservation))
+        // Demande sans numéro, déclarée explicitement pour renvoyer l'erreur du contrat plutôt
+        // que le 404 générique d'axum (FR-009 de 002, research.md N6).
+        .route("/reservations", delete(cancel_without_number))
+        .route("/reservations/", delete(cancel_without_number))
         .with_state(Arc::new(state))
 }
 
@@ -154,8 +158,10 @@ async fn cancel_reservation(
     Path(segment): Path<String>,
 ) -> Response {
     // Seule l'écriture décimale canonique désigne un numéro (data-model.md §3, research.md N6).
+    // À défaut, le segment ne désigne aucune réservation : motif « réservation inconnue »,
+    // premier dans l'ordre de FR-008, sans appel au domaine.
     let Some(number) = parse_number(&segment) else {
-        todo!("segment non canonique : 404 RESERVATION_NOT_FOUND (T052)")
+        return ApiError::from(CancellationRefusal::UnknownReservation).into_response();
     };
     let now = (state.now)();
     let mut store = state.store.lock().expect("verrou du stockage");
@@ -164,8 +170,20 @@ async fn cancel_reservation(
             let reservation = store.reservations.remove(position);
             (StatusCode::OK, Json(ReservationDto::from(&reservation))).into_response()
         }
-        Err(_) => todo!("refus d'annulation : correspondance vers ApiError (T050, T052)"),
+        // Refus : rien n'est modifié, le motif prioritaire est renvoyé (FR-008).
+        Err(refusal) => ApiError::from(refusal).into_response(),
     }
+}
+
+/// `DELETE /reservations` et `DELETE /reservations/` : demande sans numéro, rejetée en
+/// `400 INVALID_REQUEST` avant tout motif de FR-008, sans toucher au stockage
+/// (specs/002-booking-cancellation, FR-009, research.md N6).
+async fn cancel_without_number() -> Response {
+    ApiError::invalid_request(
+        "Requête invalide : le numéro de la réservation à annuler est obligatoire \
+         (DELETE /reservations/{numéro}).",
+    )
+    .into_response()
 }
 
 /// Numéro de réservation écrit en décimal canonique (data-model.md §3, research.md N6) :
@@ -386,6 +404,30 @@ impl From<Refusal> for ApiError {
                 code: "SLOT_ALREADY_BOOKED",
                 message: "Créneau déjà réservé : la salle est déjà réservée sur une partie du \
                           créneau demandé."
+                    .to_string(),
+            },
+        }
+    }
+}
+
+impl From<CancellationRefusal> for ApiError {
+    /// Correspondance motif de refus d'annulation → statut, code stable et message français
+    /// (specs/002-booking-cancellation, FR-008, research.md N5, exemples de
+    /// `contracts/openapi.yaml`). Le message de `RESERVATION_NOT_FOUND` est unique : il ne
+    /// révèle pas si le numéro a existé.
+    fn from(refusal: CancellationRefusal) -> Self {
+        match refusal {
+            CancellationRefusal::UnknownReservation => ApiError {
+                status: StatusCode::NOT_FOUND,
+                code: "RESERVATION_NOT_FOUND",
+                message: "Réservation inconnue : aucune réservation ne porte ce numéro."
+                    .to_string(),
+            },
+            CancellationRefusal::ReservationEnded => ApiError {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "RESERVATION_ENDED",
+                message: "Réservation terminée : une réservation déjà terminée ne peut plus \
+                          être annulée."
                     .to_string(),
             },
         }
