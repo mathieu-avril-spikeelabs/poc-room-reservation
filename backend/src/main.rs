@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use chrono::NaiveDateTime;
 use poc_room_reservation::{
-    api::{AppState, router},
+    api::{AppState, Store, router},
     rooms::default_rooms,
 };
 
@@ -17,7 +17,7 @@ fn system_now() -> NaiveDateTime {
 async fn main() {
     let state = AppState {
         rooms: default_rooms(),
-        reservations: Mutex::new(Vec::new()),
+        store: Mutex::new(Store::default()),
         now: system_now,
     };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000")
