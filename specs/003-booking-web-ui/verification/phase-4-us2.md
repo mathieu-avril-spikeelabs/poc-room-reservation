@@ -92,3 +92,23 @@ US1 et tous les tests des phases 2 et 3).
   refusée.
 
 Tous les processus lancés (API, Vite) ont été arrêtés.
+
+## Révision en revue de la PR #29 : contrôles réactivés après un refus ou une panne
+
+Demande du relecteur : `main` doit rester utilisable ; après un refus ou une panne d'une
+réservation, l'interface ne doit plus rester bloquée sur « Réservation en cours… ».
+
+- Rouge : test `state.test.ts` « FR-013 : refus ou panne de réservation : contrôles réactivés »
+  (`bookRefused` puis `bookUnreachable` → `pending = null`, tout le reste inchangé). Échec
+  constaté : `expected { …(9) } to deeply equal { …(9) }`, `pending` reçu `{ action: 'book' }`
+  au lieu de `null`.
+- Vert : `bookRefused` et `bookUnreachable` remettent `pending` à `null` (seulement si la demande
+  en cours est une réservation) ; 28 tests front-end verts.
+- Tests de US4 toujours rouges pour la raison attendue : brouillons non committés de T073, T074
+  et T079 lancés puis supprimés — T073 `expected null to deeply equal { kind: 'refused',
+  message: 'motif' }`, T074 `expected null to deeply equal { kind: 'unreachable', action:
+  'book' }`, T079 `Unable to find role="alert"` (motif non affiché).
+- tasks.md mis à jour : « Main reste livrable », T058 (note de révision), point de contrôle de
+  la phase 4, lignes « 4 (US2) » et « 5 (US3) » de « Livraison incrémentale », raison attendue
+  de T091. L'annulation (T069) n'est pas révisée : un refus d'annulation bloquerait encore
+  l'interface entre les phases 5 et 6.

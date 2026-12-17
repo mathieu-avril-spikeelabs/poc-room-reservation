@@ -100,7 +100,8 @@ Règles pour les comportements pas encore livrés :
   court texte « … arrive dans une prochaine version. », que la story qui livre la zone remplace
   par le vrai contrôle ; leur absence finale est vérifiée en phase 7 (T098). Effet assumé, voir
   « Livraison incrémentale » : entre la phase 4 et la phase 6, un refus ou une panne renvoyé par
-  le système ne produit aucun changement d'état.
+  le système n'affiche ni motif ni message ; pour une réservation, il lève seulement la demande
+  en cours (`pending = null`, contrôles réactivés), sans autre changement d'état.
 - `createHttpApi` ne rejette jamais sa promesse : toute erreur (réseau, délai, JSON illisible,
   corps hors contrat) devient `{ kind: "unreachable" }` (research.md W6) ; `App` ne laisse aucune
   promesse rejetée non gérée.
@@ -272,13 +273,14 @@ champs sont remis à « non choisi » / vide.
 
 - [X] T056 [P] [US2] Dans `frontend/src/slots.ts`, ajouter `halfHourSlots()` et `toParticipants(text)` selon data-model.md §4 (aucune autre règle) ; commentaires citant FR-015 et FR-010 (research.md W7, `data-model.md` `BookingPayload.participants`)
 - [X] T057 [P] [US2] Créer `frontend/src/messages.ts` avec `formatBooked(r)` produisant le texte de contracts/ui.md §3 à partir des valeurs **renvoyées par le système** (FR-008, `data-model.md` `Reservation`)
-- [X] T058 [US2] Dans `frontend/src/state.ts`, implémenter `fieldChanged`, `bookSubmitted` (ignoré si `pending != null`) et `bookAccepted` selon data-model.md §3 ; `dayLoaded` d'une relecture après action se comporte comme toute autre réponse de journée ; `bookRefused` et `bookUnreachable` renvoient l'état inchangé jusqu'à US4 (FR-006, FR-008, FR-013, `data-model.md` `ScreenState.form`, `ScreenState.pending`, `ScreenState.message`)
+- [X] T058 [US2] Dans `frontend/src/state.ts`, implémenter `fieldChanged`, `bookSubmitted` (ignoré si `pending != null`) et `bookAccepted` selon data-model.md §3 ; `dayLoaded` d'une relecture après action se comporte comme toute autre réponse de journée ; `bookRefused` et `bookUnreachable` renvoient l'état inchangé jusqu'à US4 — *révisé en revue de la PR #29 : ils remettent seulement `pending` à `null` (test « refus ou panne de réservation : contrôles réactivés »), motif et message restant à US4* (FR-006, FR-008, FR-013, `data-model.md` `ScreenState.form`, `ScreenState.pending`, `ScreenState.message`)
 - [X] T059 [US2] Dans `frontend/src/components.tsx`, ajouter `BookingForm` (`<form>` « Nouvelle réservation », `<select>` « Heure de début » et « Heure de fin » alimentés par une option « non choisi » puis `halfHourSlots()`, `<input type="text" inputmode="numeric">` « Nombre de participants », bouton `submit` « Réserver » / « Réservation en cours… » désactivé pendant la demande, aucune validation côté client) et `ActionMessage` (variante `booked` en `role="status"` via `formatBooked` ; variantes `refused`/`unreachable`, livrées par US4 et non encore produites par le réducteur, rendues `null`) (FR-006, FR-010, FR-013, FR-014, FR-015, contracts/ui.md §1, §3, `data-model.md` `ActionMessage`)
 - [X] T060 [US2] Dans `frontend/src/App.tsx`, remplacer le texte d'attente du formulaire par `BookingForm` ; sur passage à `pending = book`, appeler `api.book(room, {date, start, end, participants: toParticipants(form.participants)})` et traduire le résultat en `bookAccepted` / `bookRefused` / `bookUnreachable` ; la relecture de la journée part de la transition `bookAccepted` (effet existant de T044) ; désactiver **tous** les contrôles tant que `pending != null` (FR-006, FR-008, FR-013, plan.md P3, research.md W7, W9)
 - [X] T061 [US2] Point de contrôle : `cd frontend && npx vitest run -t f003` (T046 à T054 verts), `./check.sh` vert, `grep -rnE "todo!|unimplemented!" backend/src frontend/src` vide ; essai réel comme T045, avec en plus une réservation acceptée et un refus `409` via `http://127.0.0.1:5173/api/…` puis une consultation qui répond toujours (quickstart.md §2 bis) ; arrêter les processus lancés — fichiers : `frontend/`
 
 **Point de contrôle** : US1 et US2 fonctionnent (consulter et réserver). Un refus ou une panne
-lors d'une réservation ne change pas encore l'état (voir « Livraison incrémentale »), sans
+lors d'une réservation n'affiche pas encore de motif ni de message : la demande est levée et
+les contrôles réactivés, saisie et journée inchangées (voir « Livraison incrémentale »), sans
 plantage ni perte de saisie. Fusion dans `main`.
 
 ---
@@ -349,7 +351,7 @@ pour 3 → motif « créneau déjà réservé » du système affiché, champs 10
 - [ ] T088 [US4] Dans `frontend/src/App.test.tsx`, test « vue non mise à jour » : réservation acceptée puis relecture de la journée `unreachable` → la confirmation avec le numéro reste affichée et la zone de la journée affiche « La vue de la journée n'a pas pu être mise à jour : le système de réservation est injoignable. » avec « Réessayer » (CL7, FR-011, contracts/ui.md §2)
 - [ ] T089 [US4] Dans `frontend/src/App.test.tsx`, test « champ vide transmis » : « Heure de début » sur « non choisi » et participants vide, « Réserver » → `api.book` appelé avec `start: ""` et `participants: ""` ; le refus `INVALID_REQUEST` de l'`Api` simulée est affiché tel quel, saisie conservée (CL4, FR-010, research.md W7)
 - [ ] T090 [US4] Dans `frontend/src/App.test.tsx`, test « libellés visibles » : chaque contrôle est trouvé par son libellé ou son nom accessible — `getByLabelText` pour « Salle », « Date », « Heure de début », « Heure de fin », « Nombre de participants » ; `getByRole("button", {name})` pour « Réserver », « Annuler la réservation n° {n} », « Confirmer l'annulation », « Renoncer », « Réessayer » ; tous sont des éléments natifs utilisables au clavier (FR-014, contracts/ui.md §1)
-- [ ] T091 [US4] Rouge : lancer `cd frontend && npx vitest run -t f003` et constater l'échec de T073 à T078 (état renvoyé inchangé, événement `roomsRetry` absent) et de T079 à T090 (aucun motif ni message affiché, bouton « Réessayer » introuvable) ; les phases précédentes restent vertes — fichiers : `frontend/src/state.test.ts`, `frontend/src/App.test.tsx`
+- [ ] T091 [US4] Rouge : lancer `cd frontend && npx vitest run -t f003` et constater l'échec de T073 à T078 (état renvoyé inchangé ou, pour `bookRefused`/`bookUnreachable`, `message` resté `null` : motif non affiché ; événement `roomsRetry` absent) et de T079 à T090 (aucun motif ni message affiché, bouton « Réessayer » introuvable) ; les phases précédentes restent vertes — fichiers : `frontend/src/state.test.ts`, `frontend/src/App.test.tsx`
 
 ### Implémentation de la User Story 4
 
@@ -481,8 +483,8 @@ Chaque phase est fusionnée dans `main` à son point de contrôle, `main` restan
 |----------------|-------------------------|-------------------------------------------------------------------------------------|
 | 2 | Titre ; `GET /rooms` disponible dans l'API | consultation annoncée « prochaine version » |
 | 3 (US1) | Consulter | formulaire annoncé « prochaine version » ; panne de la liste des salles → « Chargement des salles… » reste affiché ; refus/panne de la journée → « Chargement… » reste affiché |
-| 4 (US2) | Consulter, réserver | idem pour les consultations ; refus/panne d'une réservation → la demande reste « en cours », contrôles désactivés jusqu'au rechargement de la page (saisie visible, rien n'est perdu côté système) |
-| 5 (US3) | Consulter, réserver, annuler | idem, et de même pour un refus/une panne d'annulation |
+| 4 (US2) | Consulter, réserver | idem pour les consultations ; refus/panne d'une réservation → provisoirement, la demande est levée (`pending = null`) et les contrôles réactivés, saisie et journée inchangées, mais ni motif ni message d'indisponibilité affiché (livrés par US4) : l'utilisateur constate seulement que la journée n'a pas changé |
+| 5 (US3) | Consulter, réserver, annuler | idem ; refus/panne d'une annulation → la demande reste « en cours », contrôles désactivés jusqu'au rechargement de la page (T069, non révisé) |
 | 6 (US4) | Tout, y compris refus et pannes | rien |
 
 Aucun état ne fait planter l'application : le réducteur est total (T019), le client HTTP ne
