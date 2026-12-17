@@ -118,7 +118,15 @@ dans un panneau en ligne avec focus sur « Renoncer » et `Échap` (W8), dates a
 - `CLAUDE.md` : section Structure (« `frontend/` : application React… » au lieu de « à venir ») et
   section Essai réel, ligne Front-end : commande de démarrage (`cd frontend && npm ci && npm run
   dev`, interface sur `127.0.0.1:5173`) et façon de joindre l'API (proxy `/api` →
-  `127.0.0.1:3000`, l'API devant être lancée) ; vérifications ciblées du front-end.
+  `127.0.0.1:3000`, l'API devant être lancée) ; vérifications ciblées du front-end. Cette section
+  répartit l'essai réel du front-end en deux rôles (l'agent d'implémentation n'a pas de
+  navigateur dans sa session cloud), détaillés dans [quickstart.md](./quickstart.md) §2 bis :
+  - **agent d'implémentation**, à chaque phase qui touche le front-end : lancer l'API
+    (`TZ=Europe/Paris cargo run`) et le serveur Vite, vérifier avec `curl` que la page est servie
+    (`127.0.0.1:5173/`) et que l'API répond à travers le proxy (`127.0.0.1:5173/api/rooms`, une
+    réservation acceptée et un refus via `/api`), puis tout arrêter ;
+  - **relecteur humain**, sur la PR finale `sdd:done` : parcours complet de l'interface dans un
+    navigateur (les 17 scénarios de quickstart.md §4, dont SC-001).
 - `README.md` racine : `frontend/` n'est plus « à venir » ; prérequis Node.js.
 - `backend/README.md` : mention de `GET /rooms`.
 - `.github/workflows/ci.yml` (fichier existant) : étape `actions/setup-node` (W10).

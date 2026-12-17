@@ -37,6 +37,47 @@ cd frontend && npm ci && npm run dev
 Ouvrir `http://127.0.0.1:5173` dans un navigateur récent. Les dates ci-dessous sont des exemples :
 utiliser une date future réelle (notée **J**) et la date du jour (notée **A**).
 
+## 2 bis. Répartition de l'essai réel
+
+L'agent d'implémentation n'a pas de navigateur dans sa session cloud. L'essai réel du front-end
+est donc réparti en deux rôles ; la section « Essai réel » de `CLAUDE.md` sera rédigée dans ce
+sens à l'implémentation.
+
+| Rôle | Quand | Quoi |
+|------|-------|------|
+| Agent d'implémentation | À chaque phase qui touche le front-end | Vérification sans navigateur, à travers le proxy (ci-dessous), puis arrêt de tous les processus lancés |
+| Relecteur humain | Sur la PR finale `sdd:done` | Parcours complet dans un navigateur : les 17 scénarios du §4, y compris le chronométrage de SC-001 |
+
+Vérification par l'agent, l'API et le serveur Vite étant lancés comme au §2 (en arrière-plan) :
+
+```sh
+J=$(date -d '+1 day' +%F)   # une date future
+
+# La page est servie par Vite
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5173/
+# Attendu : 200 (et le corps contient <div id="root">)
+
+# L'API répond à travers le proxy
+curl -s http://127.0.0.1:5173/api/rooms
+# Attendu : [{"name":"Atlas","capacity":8},{"name":"Borée","capacity":4}]
+
+# Une réservation acceptée via /api
+curl -s -X POST http://127.0.0.1:5173/api/rooms/Atlas/reservations \
+  -H 'Content-Type: application/json' \
+  -d "{\"date\":\"$J\",\"start\":\"10:00\",\"end\":\"11:00\",\"participants\":5}"
+# Attendu : 201, réservation avec son numéro
+
+# Un refus via /api, puis l'API répond toujours
+curl -s -X POST http://127.0.0.1:5173/api/rooms/Atlas/reservations \
+  -H 'Content-Type: application/json' \
+  -d "{\"date\":\"$J\",\"start\":\"10:30\",\"end\":\"11:30\",\"participants\":3}"
+# Attendu : 409 {"code":"SLOT_ALREADY_BOOKED", …}
+curl -s "http://127.0.0.1:5173/api/rooms/Atlas/reservations?date=$J"
+# Attendu : 200, la seule réservation de 10:00–11:00
+```
+
+Arrêter ensuite le serveur Vite et l'API (par leur identifiant de processus).
+
 ## 3. Contrôle de l'API ajoutée (FR-001)
 
 ```sh
@@ -44,7 +85,7 @@ curl -s http://127.0.0.1:3000/rooms
 # Attendu : [{"name":"Atlas","capacity":8},{"name":"Borée","capacity":4}]
 ```
 
-## 4. Scénarios à vérifier à la main
+## 4. Scénarios à vérifier à la main (relecteur humain, PR finale `sdd:done`)
 
 | # | Action | Résultat attendu | Référence |
 |---|--------|------------------|-----------|
