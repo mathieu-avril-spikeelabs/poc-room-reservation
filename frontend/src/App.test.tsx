@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Api } from "./api";
 import { App } from "./App";
+import type { Api } from "./api";
 
 /** Api simulée en mémoire (research.md W5) : salles Atlas et Borée, journée vide. */
 function fakeApi(): Api {

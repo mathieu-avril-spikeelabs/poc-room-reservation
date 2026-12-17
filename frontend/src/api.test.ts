@@ -129,9 +129,9 @@ describe("f003 — api", () => {
   it("P2, SC-005 : 5xx ou corps hors contrat → unreachable", async () => {
     // Réponse du proxy quand l'API est arrêtée.
     for (const [, call] of operations) {
-      expect(await call(createHttpApi(fetchReturning(502, "<html>Bad Gateway</html>")))).toEqual(
-        { kind: "unreachable" },
-      );
+      expect(await call(createHttpApi(fetchReturning(502, "<html>Bad Gateway</html>")))).toEqual({
+        kind: "unreachable",
+      });
     }
     // 200 avec un corps qui n'est pas une liste de salles.
     expect(await createHttpApi(fetchReturning(200, {})).listRooms()).toEqual({

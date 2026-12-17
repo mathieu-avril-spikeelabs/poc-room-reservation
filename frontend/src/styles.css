@@ -1,0 +1,13 @@
+/* Mise en page minimale (aucune exigence visuelle, research.md W3). */
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  color: #1a1a1a;
+  background: #fff;
+}
+
+main {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
