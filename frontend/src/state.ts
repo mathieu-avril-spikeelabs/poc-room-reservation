@@ -83,7 +83,35 @@ export function initial(today: string): ScreenState {
   };
 }
 
-/** Transition pure ; à ce stade, aucun événement n'est encore pris en charge. */
-export function reduce(state: ScreenState, _event: ScreenEvent): ScreenState {
-  return state;
+/** Nouvelle demande de journée : `daySeq` avance, toute réponse antérieure sera ignorée (CL2). */
+function requestDay(state: ScreenState): ScreenState {
+  return { ...state, day: { status: "loading", afterAction: false }, daySeq: state.daySeq + 1 };
+}
+
+/**
+ * Transition pure (data-model.md §3). Les événements des stories pas encore livrées renvoient
+ * l'état inchangé.
+ */
+export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
+  switch (event.type) {
+    // FR-001, FR-002 : la première salle de la liste est choisie (aucune si la liste est vide).
+    case "roomsLoaded":
+      return requestDay({
+        ...state,
+        rooms: { status: "ready", rooms: event.rooms },
+        room: event.rooms[0]?.name ?? null,
+      });
+    // FR-004, FR-012, US1-5 : le changement de choix efface le message, garde la saisie.
+    case "roomSelected":
+      return requestDay({ ...state, room: event.name, message: null, confirmCancel: null });
+    case "dateSelected":
+      return requestDay({ ...state, date: event.date, message: null, confirmCancel: null });
+    // FR-004, SC-006, CL2 : liste affichée dans l'ordre fourni ; réponse périmée ignorée.
+    case "dayLoaded":
+      return event.seq === state.daySeq
+        ? { ...state, day: { status: "loaded", reservations: event.reservations } }
+        : state;
+    default:
+      return state;
+  }
 }
