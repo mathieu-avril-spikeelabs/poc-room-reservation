@@ -1,9 +1,12 @@
 # POC — Réservation de salles de réunion
 
 Preuve de concept pédagogique : une API REST JSON, écrite en Rust, qui permet de réserver une
-salle de réunion prédéfinie sur un créneau aligné sur 30 minutes et de consulter les
-réservations d'une salle pour une journée. Le développement est piloté par la spécification
-(Spec Kit) : voir [`specs/001-room-booking/`](../specs/001-room-booking/).
+salle de réunion prédéfinie sur un créneau aligné sur 30 minutes, de consulter les
+réservations d'une salle pour une journée et d'annuler une réservation à partir de son numéro.
+Le développement est piloté par la spécification (Spec Kit) : voir
+[`specs/001-room-booking/`](../specs/001-room-booking/) (réservation et consultation) et
+[`specs/002-booking-cancellation/`](../specs/002-booking-cancellation/) (numéro de réservation
+et annulation).
 
 ## Prérequis
 
@@ -13,10 +16,10 @@ réservations d'une salle pour une journée. Le développement est piloté par l
 ## Installer et tester (commande unique)
 
 ```bash
-cargo test
+cargo test --locked
 ```
 
-Cette commande télécharge les dépendances, compile le projet et exécute toute la suite de
+À lancer depuis la racine du dépôt (workspace Cargo). Cette commande télécharge les dépendances, compile le projet et exécute toute la suite de
 tests (domaine et API, en mémoire, sans ouvrir de port réseau).
 
 ## Démarrer le serveur
@@ -27,16 +30,36 @@ TZ=Europe/Paris cargo run
 
 Le serveur écoute sur `http://127.0.0.1:3000` avec les salles **Atlas** (8 places) et
 **Borée** (4 places). La variable `TZ` fixe le fuseau du lieu des salles, utilisé pour refuser
-les créneaux déjà terminés. Les réservations sont gardées en mémoire et disparaissent à l'arrêt.
+les créneaux déjà terminés et l'annulation des réservations déjà terminées. Les réservations et
+le compteur de numéros sont gardés en mémoire et disparaissent à l'arrêt : la numérotation
+repart alors de 1.
 
 Points d'accès :
 
 - `POST /rooms/{roomName}/reservations` : réserver une salle (corps JSON `date`, `start`,
-  `end`, `participants`) ;
+  `end`, `participants`). La confirmation (`201`) contient le **numéro de réservation**
+  (`number`), entier attribué en ordre croissant, unique toutes salles confondues et jamais
+  réattribué ; un refus n'en attribue aucun ;
 - `GET /rooms/{roomName}/reservations?date=AAAA-MM-JJ` : consulter les réservations d'une
-  salle pour une journée, triées par heure de début.
+  salle pour une journée, triées par heure de début, chacune avec son numéro ;
+- `DELETE /reservations/{number}` : annuler une réservation à partir de son seul numéro, sans
+  authentification. En cas de succès (`200`), la réservation annulée est renvoyée en
+  confirmation, disparaît de la consultation et son créneau redevient réservable. Refus
+  possibles, un seul motif renvoyé (le premier applicable) :
+  - `404 RESERVATION_NOT_FOUND` : aucune réservation ne porte ce numéro (jamais attribué, mal
+    recopié ou déjà annulé) ; le message est le même dans tous les cas ;
+  - `422 RESERVATION_ENDED` : la réservation est déjà terminée ; elle est conservée ;
+  - `400 INVALID_REQUEST` : demande sans numéro (`DELETE /reservations` ou
+    `DELETE /reservations/`).
 
 ## Pour aller plus loin
 
-- Contrat de l'API (OpenAPI) : [`specs/001-room-booking/contracts/openapi.yaml`](../specs/001-room-booking/contracts/openapi.yaml).
-- Guide de validation pas à pas, avec les commandes `curl` : [`specs/001-room-booking/quickstart.md`](../specs/001-room-booking/quickstart.md).
+- Contrat de référence de l'API (OpenAPI, version 1.1.0) :
+  [`specs/002-booking-cancellation/contracts/openapi.yaml`](../specs/002-booking-cancellation/contracts/openapi.yaml).
+  Le contrat 1.0.0 de [`specs/001-room-booking/`](../specs/001-room-booking/contracts/openapi.yaml)
+  est conservé comme trace historique.
+- Guides de validation pas à pas, avec les commandes `curl` :
+  [`specs/001-room-booking/quickstart.md`](../specs/001-room-booking/quickstart.md) (réservation
+  et consultation) et
+  [`specs/002-booking-cancellation/quickstart.md`](../specs/002-booking-cancellation/quickstart.md)
+  (numéro et annulation).

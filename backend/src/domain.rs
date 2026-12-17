@@ -1,4 +1,5 @@
-//! Domaine pur de la réservation de salles (specs/001-room-booking, data-model.md).
+//! Domaine pur de la réservation de salles (specs/001-room-booking, data-model.md) et de
+//! l'annulation par numéro de réservation (specs/002-booking-cancellation, data-model.md).
 //!
 //! Aucune dépendance HTTP ni lecture d'horloge : le moment de la demande est fourni en
 //! paramètre (research.md R9, R13).

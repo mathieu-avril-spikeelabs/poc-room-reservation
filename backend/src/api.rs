@@ -8,6 +8,10 @@
 //! 2. **domaine** (FR-007) : la demande lisible est confiée à la fonction de décision, dont le
 //!    motif de refus éventuel est traduit en statut, code stable et message français
 //!    (research.md R11).
+//!
+//! L'annulation `DELETE /reservations/{number}` (specs/002-booking-cancellation) suit le même
+//! schéma : demande sans numéro rejetée en `400` (FR-009), puis décision confiée à
+//! [`validate_cancellation`] (FR-008).
 
 use std::sync::{Arc, Mutex};
 
