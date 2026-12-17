@@ -19,13 +19,14 @@ use axum::{
     },
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{delete, post},
 };
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::{
     BookingRequest, Refusal, Reservation, Room, reservations_for_day, validate_booking,
+    validate_cancellation,
 };
 
 /// État partagé de l'application (research.md R7, R9).
@@ -58,6 +59,8 @@ pub fn router(state: AppState) -> Router {
             "/rooms/{room_name}/reservations",
             post(create_reservation).get(list_reservations),
         )
+        // Annulation par le seul numéro (specs/002-booking-cancellation, FR-004, plan.md D4).
+        .route("/reservations/{number}", delete(cancel_reservation))
         .with_state(Arc::new(state))
 }
 
@@ -136,6 +139,43 @@ async fn list_reservations(
         }
         Err(refusal) => ApiError::from(refusal).into_response(),
     }
+}
+
+/// `DELETE /reservations/{number}` (specs/002-booking-cancellation, FR-004 à FR-007, FR-010,
+/// plan.md D4, research.md N4).
+///
+/// Aucune authentification (FR-010) : le numéro seul désigne la réservation. En cas
+/// d'acceptation, la réservation est retirée du stockage sous le même verrou que la décision,
+/// ce qui libère immédiatement son créneau (FR-007), et elle est renvoyée en confirmation
+/// (FR-006). `store.last_number` n'est jamais décrémenté : un numéro n'est pas réattribué
+/// (FR-001, `data-model.md` `Store.last_number`).
+async fn cancel_reservation(
+    State(state): State<Arc<AppState>>,
+    Path(segment): Path<String>,
+) -> Response {
+    // Seule l'écriture décimale canonique désigne un numéro (data-model.md §3, research.md N6).
+    let Some(number) = parse_number(&segment) else {
+        todo!("segment non canonique : 404 RESERVATION_NOT_FOUND (T052)")
+    };
+    let now = (state.now)();
+    let mut store = state.store.lock().expect("verrou du stockage");
+    match validate_cancellation(number, &store.reservations, now) {
+        Ok(position) => {
+            let reservation = store.reservations.remove(position);
+            (StatusCode::OK, Json(ReservationDto::from(&reservation))).into_response()
+        }
+        Err(_) => todo!("refus d'annulation : correspondance vers ApiError (T050, T052)"),
+    }
+}
+
+/// Numéro de réservation écrit en décimal canonique (data-model.md §3, research.md N6) :
+/// `u64::from_str` puis comparaison de la valeur réécrite avec le segment, ce qui écarte
+/// `007`, `+7` et tout segment hors `u64` ; `None` sinon.
+fn parse_number(segment: &str) -> Option<u64> {
+    segment
+        .parse::<u64>()
+        .ok()
+        .filter(|n| n.to_string() == segment)
 }
 
 /// Corps d'une demande de réservation (schéma `BookingRequest` du contrat).
