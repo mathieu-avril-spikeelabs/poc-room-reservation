@@ -465,10 +465,12 @@ describe("f003 — App", () => {
   });
 
   it("US4-6, US4-7, CL8 : refus d'annulation affichés tels quels, ligne conservée", async () => {
-    const ENDED =
-      "Réservation terminée : une réservation déjà terminée ne peut plus être annulée.";
+    const ENDED = "Réservation terminée : une réservation déjà terminée ne peut plus être annulée.";
     const UNKNOWN = "Réservation inconnue : aucune réservation ne porte ce numéro.";
-    const answers = [refusal("RESERVATION_ENDED", ENDED), refusal("RESERVATION_NOT_FOUND", UNKNOWN)];
+    const answers = [
+      refusal("RESERVATION_ENDED", ENDED),
+      refusal("RESERVATION_NOT_FOUND", UNKNOWN),
+    ];
     const { api, cancel } = fakeApi(
       { [`Atlas ${TODAY}`]: [resa(3, "08:00", "09:00")] },
       undefined,
@@ -683,7 +685,11 @@ describe("f003 — App", () => {
   });
 
   it("FR-014 : libellés visibles, éléments natifs", async () => {
-    const { api } = fakeApi({ [`Atlas ${TODAY}`]: [resa(7, "10:00", "11:00")] }, undefined, undefined);
+    const { api } = fakeApi(
+      { [`Atlas ${TODAY}`]: [resa(7, "10:00", "11:00")] },
+      undefined,
+      undefined,
+    );
     renderApp(api);
     await screen.findByRole("table");
     const tags: Record<string, string> = {

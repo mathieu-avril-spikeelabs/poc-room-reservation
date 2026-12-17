@@ -102,7 +102,9 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
     case "roomsUnreachable":
       return { ...state, rooms: { status: "unreachable" } };
     case "roomsRetry":
-      return state.rooms.status === "unreachable" ? { ...state, rooms: { status: "loading" } } : state;
+      return state.rooms.status === "unreachable"
+        ? { ...state, rooms: { status: "loading" } }
+        : state;
     // FR-004, FR-012, US1-5 : le changement de choix efface le message, garde la saisie.
     case "roomSelected":
       return requestDay({ ...state, room: event.name, message: null, confirmCancel: null });
@@ -200,8 +202,7 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
 /** La demande de journée en cours (ou en échec) suit-elle une action acceptée ? (CL7) */
 function afterAction(state: ScreenState): boolean {
   return (
-    (state.day.status === "loading" || state.day.status === "unreachable") &&
-    state.day.afterAction
+    (state.day.status === "loading" || state.day.status === "unreachable") && state.day.afterAction
   );
 }
 
