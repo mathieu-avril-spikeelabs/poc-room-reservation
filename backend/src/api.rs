@@ -27,6 +27,7 @@ use axum::{
 };
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::domain::{
     BookingRequest, CancellationRefusal, Refusal, Reservation, Room, reservations_for_day,
@@ -97,19 +98,17 @@ async fn list_rooms(State(state): State<Arc<AppState>>) -> Json<Vec<RoomDto>> {
 async fn create_reservation(
     State(state): State<Arc<AppState>>,
     Path(room): Path<String>,
-    body: Result<Json<BookingRequestDto>, JsonRejection>,
+    body: Result<Json<Value>, JsonRejection>,
 ) -> Response {
-    // Corps illisible : JSON invalide, champ absent ou de mauvais type (FR-012, research.md R2).
-    let Ok(Json(dto)) = body else {
-        return ApiError::invalid_request(
-            "Requête invalide : le corps doit être un objet JSON avec les champs « date », \
-             « start » et « end » (chaînes) et « participants » (nombre).",
-        )
-        .into_response();
+    // Corps illisible (pas du JSON, ou JSON qui n'est pas un objet) : seul cas du message
+    // générique (FR-012, spec 003, clarification du 2026-12-28).
+    let Ok(Json(Value::Object(fields))) = body else {
+        return ApiError::invalid_request(MSG_UNREADABLE).into_response();
     };
     // Formats analysés avant tout appel au domaine : une salle inconnue avec une date
-    // illisible donne donc 400 et non 404 (FR-012 avant FR-007).
-    let request = match dto.into_request(room) {
+    // illisible donne donc 400 et non 404 (FR-012 avant FR-007). Un champ absent, vide ou du
+    // mauvais type reçoit le message de ce champ.
+    let request = match parse_booking(&fields, room) {
         Ok(request) => request,
         Err(error) => return error.into_response(),
     };
@@ -145,11 +144,7 @@ async fn list_reservations(
         .and_then(|Query(q)| q.date)
         .and_then(|d| parse_date(&d))
     else {
-        return ApiError::invalid_request(
-            "Requête invalide : le paramètre « date » est obligatoire et doit être une date \
-             réelle au format AAAA-MM-JJ.",
-        )
-        .into_response();
+        return ApiError::invalid_request(MSG_DATE).into_response();
     };
     let store = lock_store(&state);
     match reservations_for_day(&state.rooms, &store.reservations, &room, date) {
@@ -204,11 +199,7 @@ async fn cancel_reservation(
 /// `400 INVALID_REQUEST` avant tout motif de FR-008, sans toucher au stockage
 /// (specs/002-booking-cancellation, FR-009, research.md N6).
 async fn cancel_without_number() -> Response {
-    ApiError::invalid_request(
-        "Requête invalide : le numéro de la réservation à annuler est obligatoire \
-         (DELETE /reservations/{numéro}).",
-    )
-    .into_response()
+    ApiError::invalid_request(MSG_NUMBER).into_response()
 }
 
 /// Numéro de réservation écrit en décimal canonique (data-model.md §3, research.md N6) :
@@ -221,40 +212,41 @@ fn parse_number(segment: &str) -> Option<u64> {
         .filter(|n| n.to_string() == segment)
 }
 
-/// Corps d'une demande de réservation (schéma `BookingRequest` du contrat).
-#[derive(Debug, Deserialize)]
-pub struct BookingRequestDto {
-    pub date: String,
-    pub start: String,
-    pub end: String,
-    pub participants: serde_json::Number,
-}
+// Messages des refus `INVALID_REQUEST` (FR-012 de 001, FR-009 de 002 ; spec 003, clarification
+// du 2026-12-28) : langage courant, champ à corriger désigné, sans mention de JSON, de corps,
+// de paramètre ni de format informatique.
+const MSG_UNREADABLE: &str = "La demande n'a pas pu être lue. Vérifiez votre saisie et réessayez.";
+const MSG_DATE: &str = "Indiquez une date valide.";
+const MSG_START: &str = "Choisissez une heure de début.";
+const MSG_END: &str = "Choisissez une heure de fin.";
+const MSG_PARTICIPANTS: &str = "Indiquez le nombre de participants (un nombre entier).";
+const MSG_NUMBER: &str = "Indiquez le numéro de la réservation à annuler.";
 
-impl BookingRequestDto {
-    /// Analyse les formats (data-model.md §3) ; `INVALID_REQUEST` désignant le premier champ
-    /// illisible sinon (FR-012).
-    fn into_request(self, room: String) -> Result<BookingRequest, ApiError> {
-        let time = |field: &str, value: &str| {
-            parse_time(value).ok_or_else(|| {
-                ApiError::invalid_request(format!(
-                    "Requête invalide : le champ « {field} » doit être une heure au format HH:MM \
-                     (00:00 à 23:59)."
-                ))
-            })
-        };
-        Ok(BookingRequest {
-            room,
-            date: parse_date(&self.date).ok_or_else(|| {
-                ApiError::invalid_request(
-                    "Requête invalide : le champ « date » doit être une date réelle au format \
-                     AAAA-MM-JJ.",
-                )
-            })?,
-            start: time("start", &self.start)?,
-            end: time("end", &self.end)?,
-            participants: participants_to_i64(&self.participants),
-        })
-    }
+/// Analyse le corps d'une demande de réservation (schéma `BookingRequest` du contrat,
+/// data-model.md §3) : `INVALID_REQUEST` avec le message du premier champ absent, vide, du
+/// mauvais type ou mal formé, dans l'ordre date, début, fin, participants (FR-012).
+fn parse_booking(fields: &Map<String, Value>, room: String) -> Result<BookingRequest, ApiError> {
+    let text = |name: &str| fields.get(name).and_then(Value::as_str);
+    let date = text("date")
+        .and_then(parse_date)
+        .ok_or_else(|| ApiError::invalid_request(MSG_DATE))?;
+    let start = text("start")
+        .and_then(parse_time)
+        .ok_or_else(|| ApiError::invalid_request(MSG_START))?;
+    let end = text("end")
+        .and_then(parse_time)
+        .ok_or_else(|| ApiError::invalid_request(MSG_END))?;
+    let participants = match fields.get("participants") {
+        Some(Value::Number(n)) => participants_to_i64(n),
+        _ => return Err(ApiError::invalid_request(MSG_PARTICIPANTS)),
+    };
+    Ok(BookingRequest {
+        room,
+        date,
+        start,
+        end,
+        participants,
+    })
 }
 
 /// Convertit le nombre JSON de participants (data-model.md §3, research.md R8) : tout nombre

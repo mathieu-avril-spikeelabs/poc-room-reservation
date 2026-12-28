@@ -387,6 +387,10 @@ essai réel et guide rapide déroulés, rapport de vérification versionné pour
 **Point de contrôle** : fonctionnalité 003 prête pour la revue finale (principes II, III, IV, V
 vérifiés ; parcours navigateur à faire par le relecteur humain).
 
+
+### Correction post-revue (parcours du relecteur, clarification du 2026-12-28)
+
+- [X] T107 Corriger les motifs `INVALID_REQUEST` (scénario 7 de quickstart.md §4 en échec : participants vide affichait « Requête invalide : le corps doit être un objet JSON… », motif technique ; spec 003, clarification du 2026-12-28 ; plan.md P5) en TDD : tests `f003::post_invalid_request_message_du_champ`, `f003::get_invalid_request_message_date`, `f003::delete_invalid_request_message_numero` dans `backend/tests/api.rs` (messages exacts par champ, message générique réservé au corps illisible), Rouge constaté, puis `backend/src/api.rs` (analyse du corps champ par champ : absent, vide ou du mauvais type → message du champ) ; `contracts/openapi.yaml` `1.2.1` avec entrée d'historique, `contracts/api-changes.md`, `quickstart.md` §4 scénario 7, textes simulés de `frontend/src/App.test.tsx` ; les tests de 001 et 002 ne vérifient que statut et code (inchangés) ; essai réel via le proxy et compte rendu dans `verification/rapport.md` §9 (FR-009, FR-012 de 001, FR-009 de 002)
 ---
 
 ## Dépendances et ordre d'exécution

@@ -11,7 +11,7 @@ Development avec Spec Kit.
   [`frontend/README.md`](frontend/README.md) pour le démarrage et les vérifications.
 - [`specs/`](specs/) : spécifications, plans et contrats, communs à tout le projet.
 - [`contracts/openapi.yaml`](contracts/openapi.yaml) : contrat de référence de l'API (version
-  `1.2.0`), partagé par le back-end et le front-end.
+  `1.2.1`), partagé par le back-end et le front-end.
 
 ## Prérequis
 

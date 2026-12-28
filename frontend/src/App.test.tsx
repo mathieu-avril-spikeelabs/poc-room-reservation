@@ -562,7 +562,7 @@ describe("f003 — App", () => {
   });
 
   it("P1, FR-010 : journée refusée (date vidée), motif affiché", async () => {
-    const INVALID = "Requête invalide : la date doit être au format AAAA-MM-JJ.";
+    const INVALID = "Indiquez une date valide.";
     const { api, listDay } = fakeApi({
       "Atlas ": Promise.resolve({ kind: "refused", code: "INVALID_REQUEST", message: INVALID }),
     });
@@ -665,7 +665,7 @@ describe("f003 — App", () => {
   });
 
   it("CL4, FR-010, W7 : champ vide transmis tel quel", async () => {
-    const INVALID = "Requête invalide : corps de requête illisible.";
+    const INVALID = "Choisissez une heure de début.";
     const { api, book } = fakeApi({}, async () => refusal("INVALID_REQUEST", INVALID));
     renderApp(api);
     await screen.findByText(EMPTY_DAY);
