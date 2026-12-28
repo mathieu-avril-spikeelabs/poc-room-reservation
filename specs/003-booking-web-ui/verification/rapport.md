@@ -157,3 +157,55 @@ npm run dev`) lancées, dérouler les 17 scénarios de
 SC-001 (scénarios 1, 3, 11) : un utilisateur qui découvre l'interface, sans documentation de
 l'API, consulte une journée, réserve un créneau libre puis l'annule en **moins de 2 minutes au
 total** ; durée à consigner par le relecteur.
+
+## 9. Correction post-revue : motifs `INVALID_REQUEST` (T107, 2026-12-28)
+
+**Constat du relecteur** (scénario 7 de quickstart.md §4, commentaire sur la PR #32) : avec
+« Nombre de participants » vide, l'interface affichait « Requête invalide : le corps doit être un
+objet JSON avec les champs « date », « start » et « end » (chaînes) et « participants » (nombre). »,
+motif technique.
+
+**Cause** : l'interface affiche le motif tel quel (FR-009), et l'API désérialisait le corps d'un
+seul bloc dans une structure typée : tout champ absent ou du mauvais type (dont
+`participants: ""`) faisait échouer la lecture entière et produisait ce message générique, écrit
+pour un développeur. Les autres messages `INVALID_REQUEST` citaient aussi des formats et
+paramètres techniques.
+
+**Spec** : clarification du 2026-12-28 ajoutée à `spec.md` par le relecteur (commit `8c10aad`) ;
+répercutée dans plan.md (P5), tasks.md (T107), `contracts/api-changes.md` et quickstart.md §4.
+
+**Correction** (`backend/src/api.rs`) : corps lu comme objet JSON puis analysé champ par champ
+dans l'ordre date, début, fin, participants ; le premier champ absent, vide, du mauvais type ou mal
+formé donne son message ; seul un corps qui n'est pas un objet JSON reçoit le message générique.
+Statuts, codes et priorité (FR-012 avant FR-007) inchangés. Contrat `1.2.1` (exemples et
+historique). Les tests de 001 et 002 ne vérifiaient déjà que le statut, le code et un message non
+vide : aucun n'a été modifié.
+
+**Étape Rouge** : `cargo test --locked f003`, après écriture des trois tests et avant la
+correction : 3 échecs, 1 vert (`get_rooms_liste_ordonnee`) :
+
+| Test | Échec constaté |
+|------|----------------|
+| `post_invalid_request_message_du_champ` | participants absent → « Requête invalide : le corps doit être un objet JSON… » au lieu de « Indiquez le nombre de participants (un nombre entier). » |
+| `get_invalid_request_message_date` | sans date → « Requête invalide : le paramètre « date » est obligatoire… » au lieu de « Indiquez une date valide. » |
+| `delete_invalid_request_message_numero` | `/reservations` → « Requête invalide : le numéro de la réservation à annuler est obligatoire (DELETE /reservations/{numéro}). » au lieu de « Indiquez le numéro de la réservation à annuler. » |
+
+**Vert** : `cargo test --locked` 49 + 36 tests ; `./check.sh` vert sur `4d6a742` (front-end 52 tests).
+Tests `f003` back-end : 4.
+
+**Essai réel via le proxy** (API `TZ=Europe/Paris cargo run`, `npm run dev`, J+1 = 2026-12-29) :
+
+| Requête `:5173/api/…` | Résultat |
+|--------------------------|----------|
+| `POST …/Atlas/reservations` 10:00–11:00, `participants: ""` | `400` « Indiquez le nombre de participants (un nombre entier). » ; puis `GET /api/rooms` `200` |
+| `GET …/Atlas/reservations?date=` (date vidée) | `400` « Indiquez une date valide. » ; puis `GET /api/rooms` `200` |
+| `POST …` `start: ""`, `participants: ""` | `400` « Choisissez une heure de début. » |
+| `POST …` corps `{pas du json` | `400` « La demande n'a pas pu être lue. Vérifiez votre saisie et réessayez. » |
+| `DELETE /api/reservations/` | `400` « Indiquez le numéro de la réservation à annuler. » |
+| `POST …` 10:00–11:00, 3 puis consultation | `201` n° 1, puis `200` avec n° 1 |
+
+Complément Chromium headless : participants vide → alerte « Indiquez le nombre de participants (un
+nombre entier). » ; date vidée → « Indiquez une date valide. » dans la zone de la journée ; aucune
+erreur JavaScript. API et Vite arrêtés ensuite.
+
+**À revérifier par le relecteur** : scénario 7 de quickstart.md §4 (texte attendu mis à jour).
