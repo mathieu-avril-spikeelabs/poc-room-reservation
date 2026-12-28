@@ -28,6 +28,10 @@ l'utilisateur puisse choisir une salle sans connaître son nom à l'avance.
 - Q: Que peut faire l'utilisateur pendant le traitement d'une réservation ou d'une annulation ? → A: Rien : tous les contrôles sont désactivés jusqu'à la réponse ou au délai de 10 secondes.
 - Q: Comment réessayer après une indisponibilité de la liste des salles ou de la journée ? → A: Par un bouton « Réessayer » affiché avec le message d'indisponibilité.
 
+### Session 2026-12-28 (parcours du relecteur)
+
+- Q: Les motifs de refus affichés peuvent-ils être techniques ? → A: Non. Tout motif fourni par le système et affiché à l'utilisateur DOIT être compréhensible sans connaissance technique (aucune mention de JSON, de corps de requête, de paramètre ni de format informatique). Une demande illisible garde son code et indique en langage courant le champ à corriger (par exemple « Indiquez le nombre de participants (un nombre entier). »).
+
 ## Scénarios utilisateur et tests *(obligatoire)*
 
 Les exemples ci-dessous utilisent les salles prédéfinies du système : « Atlas » (capacité 8) et
