@@ -78,6 +78,7 @@ export function DayView({ room, date, day, disabled, onCancel, onRetry }: DayVie
   );
 }
 
+/** Contenu de la journée selon `DayView` : chargement, tableau ou vide, refus, panne (FR-004, FR-005, FR-011, CL1). */
 function DayContent({ day, disabled, onCancel, onRetry }: Omit<DayViewProps, "room" | "date">) {
   switch (day.status) {
     case "loading":

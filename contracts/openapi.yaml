@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de réservation de salles de réunion (POC)
-  version: 1.2.0
+  version: 1.2.1
   description: |
     Contrat de référence de l'API REST JSON du projet : source unique de vérité pour le
     back-end et le futur front-end. Chaque fonctionnalité qui modifie l'API met à jour ce
@@ -13,6 +13,8 @@ info:
     - 1.1.0 : `002-booking-cancellation` (champ `number` dans `Reservation`, opération
       `DELETE /reservations/{number}`, codes `RESERVATION_NOT_FOUND` et `RESERVATION_ENDED`).
     - 1.2.0 : `003-booking-web-ui` (opération `GET /rooms`, schéma `Room`).
+    - 1.2.1 : `003-booking-web-ui`, clarification du 2026-12-28 : messages `INVALID_REQUEST`
+      en langage courant, désignant le champ à corriger (statuts et codes inchangés).
     Sauf mention « de 002 », les références FR/US désignent la spec de 001.
 
     **Conventions**
@@ -270,7 +272,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 code: INVALID_REQUEST
-                message: "Requête invalide : le numéro de réservation est obligatoire (DELETE /reservations/{numéro})."
+                message: "Indiquez le numéro de la réservation à annuler."
 components:
   parameters:
     RoomName:
@@ -303,13 +305,42 @@ components:
         de mauvais type, date inexistante ou mal formée, heure mal formée (`25:00`, `24:00`,
         `9:00`), paramètre `date` absent ou illisible (FR-012, US2-12). Rejetée avant tout motif
         de FR-007, salle inconnue comprise ; aucune réservation n'est créée.
+
+        Le message, affiché tel quel par l'interface (FR-009 de 003), est en langage courant et
+        désigne le premier champ en cause, dans l'ordre date, début, fin, participants
+        (clarification du 2026-12-28 de la spec 003) :
+        - date absente ou invalide (réservation et consultation) : « Indiquez une date valide. » ;
+        - heure de début absente ou invalide : « Choisissez une heure de début. » ;
+        - heure de fin absente ou invalide : « Choisissez une heure de fin. » ;
+        - participants absent, vide ou non numérique : « Indiquez le nombre de participants (un
+          nombre entier). » ;
+        - corps illisible (pas un objet JSON) : « La demande n'a pas pu être lue. Vérifiez votre
+          saisie et réessayez. ».
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
-          example:
-            code: INVALID_REQUEST
-            message: "Requête invalide : le champ « start » doit être une heure au format HH:MM."
+          examples:
+            heure:
+              summary: Heure de début absente ou mal formée
+              value:
+                code: INVALID_REQUEST
+                message: "Choisissez une heure de début."
+            participants:
+              summary: Nombre de participants vide ou non numérique
+              value:
+                code: INVALID_REQUEST
+                message: "Indiquez le nombre de participants (un nombre entier)."
+            date:
+              summary: Date absente, vidée ou invalide
+              value:
+                code: INVALID_REQUEST
+                message: "Indiquez une date valide."
+            illisible:
+              summary: Corps illisible
+              value:
+                code: INVALID_REQUEST
+                message: "La demande n'a pas pu être lue. Vérifiez votre saisie et réessayez."
   schemas:
     Room:
       type: object

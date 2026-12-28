@@ -75,3 +75,23 @@ components:
   `openapi-spec-validator`, lancé à la main, hors `./check.sh`).
 - Test d'intégration `get_rooms_liste_ordonnee` (plan.md) : `GET /rooms` → `200`, corps exactement
   égal à l'exemple ci-dessus.
+
+## Révision 1.2.0 → 1.2.1 (clarification du 2026-12-28)
+
+Changement de **texte** uniquement : statuts, codes et schémas inchangés (version corrective).
+Les messages `INVALID_REQUEST` sont en langage courant et désignent le premier champ en cause,
+dans l'ordre date, début, fin, participants (plan.md P5) :
+
+| Cas | Message |
+|-----|---------|
+| Date absente ou invalide (réservation et consultation) | « Indiquez une date valide. » |
+| Heure de début absente ou invalide | « Choisissez une heure de début. » |
+| Heure de fin absente ou invalide | « Choisissez une heure de fin. » |
+| Participants absent, vide ou non numérique | « Indiquez le nombre de participants (un nombre entier). » |
+| Numéro d'annulation absent | « Indiquez le numéro de la réservation à annuler. » |
+| Corps illisible (pas un objet JSON) | « La demande n'a pas pu être lue. Vérifiez votre saisie et réessayez. » |
+
+Changement de comportement associé : un champ absent ou du mauvais type (par exemple
+`participants: ""`) reçoit désormais le message de ce champ, et non plus le message générique du
+corps illisible. Vérification : tests `f003::post_invalid_request_message_du_champ`,
+`f003::get_invalid_request_message_date`, `f003::delete_invalid_request_message_numero`.

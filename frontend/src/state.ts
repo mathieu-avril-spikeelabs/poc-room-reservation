@@ -24,6 +24,7 @@ export type ActionMessage =
 /** Champs du formulaire ; `""` = « non choisi » ou vide (FR-015). */
 export type FormField = "start" | "end" | "participants";
 
+/** État complet de l'écran (data-model.md §3 `ScreenState`). */
 export type ScreenState = {
   /** Liste des salles (FR-001, FR-002). */
   rooms: { status: "loading" } | { status: "ready"; rooms: Room[] } | { status: "unreachable" };
@@ -33,7 +34,7 @@ export type ScreenState = {
   date: string;
   /** Journée affichée (FR-004, FR-005). */
   day: DayView;
-  /** Numéro de la dernière demande de journée ; les réponses d'un autre numéro sont ignorées. */
+  /** Numéro de la dernière demande de journée ; les réponses d'un autre numéro sont ignorées (CL2). */
   daySeq: number;
   /** Saisie en cours, conservée après tout refus et toute panne (FR-009, FR-011). */
   form: Record<FormField, string>;

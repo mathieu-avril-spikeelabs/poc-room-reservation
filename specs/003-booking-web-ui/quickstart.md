@@ -95,7 +95,7 @@ curl -s http://127.0.0.1:3000/rooms
 | 4 | Demander 09:30–10:30, 3 participants | Motif « Créneau déjà réservé… » du système ; champs toujours 09:30, 10:30, 3 ; vue inchangée | US4-1 |
 | 5 | Corriger en 10:00–11:00 et réserver | Le refus disparaît, la confirmation le remplace | US4-10 |
 | 6 | Demander 11:00–12:00, 9 participants | Motif « Capacité dépassée… 8 participants » ; saisie conservée | US4-2 |
-| 7 | Demander début 14:00, fin 13:00 ; puis participants `0` ; puis participants vide | Motifs « Créneau invalide… », « Nombre de participants invalide… », « Requête invalide… » du système ; aucune demande bloquée par l'interface | US4-5, cas limites |
+| 7 | Demander début 14:00, fin 13:00 ; puis participants `0` ; puis participants vide | Motifs « Créneau invalide… », « Nombre de participants invalide… », « Indiquez le nombre de participants (un nombre entier). » du système, aucun motif technique (clarification du 2026-12-28) ; aucune demande bloquée par l'interface | US4-5, cas limites |
 | 8 | Ouvrir la liste « Heure de début » | « non choisi » puis 00:00 … 23:30, aucune autre valeur | US4-3, FR-015 |
 | 9 | Choisir A et demander un créneau déjà passé aujourd'hui | Motif « Créneau dans le passé… » | US4-4 |
 | 10 | Cliquer « Annuler » sur 09:00–10:00, puis « Renoncer » | Panneau rappelant numéro et horaires ; après « Renoncer », la réservation est toujours là (aucune requête : vérifier dans l'onglet Réseau) | US3-1, US3-2 |

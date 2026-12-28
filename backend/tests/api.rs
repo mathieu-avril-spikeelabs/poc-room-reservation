@@ -1036,4 +1036,127 @@ mod f003 {
             ])
         );
     }
+
+    /// Messages attendus des refus `INVALID_REQUEST` (spec 003, clarification du 2026-12-28) :
+    /// langage courant, champ à corriger désigné, sans mention de JSON, de corps, de paramètre
+    /// ni de format informatique.
+    const MSG_PARTICIPANTS: &str = "Indiquez le nombre de participants (un nombre entier).";
+    const MSG_DATE: &str = "Indiquez une date valide.";
+    const MSG_DEBUT: &str = "Choisissez une heure de début.";
+    const MSG_FIN: &str = "Choisissez une heure de fin.";
+    const MSG_NUMERO: &str = "Indiquez le numéro de la réservation à annuler.";
+    const MSG_ILLISIBLE: &str =
+        "La demande n'a pas pu être lue. Vérifiez votre saisie et réessayez.";
+
+    /// Vérifie un refus `400 INVALID_REQUEST` et son message exact.
+    fn assert_invalide(statut: StatusCode, corps: &Value, message: &str, demande: &str) {
+        assert_eq!(statut, StatusCode::BAD_REQUEST, "demande : {demande}");
+        assert_eq!(corps["code"], "INVALID_REQUEST", "demande : {demande}");
+        assert_eq!(corps["message"], message, "demande : {demande}");
+    }
+
+    /// Clarification du 2026-12-28, US4-5, CL4 (T107) : une réservation dont un champ est
+    /// absent, vide ou du mauvais type est refusée avec le message de ce champ (premier champ
+    /// en cause dans l'ordre date, début, fin, participants) ; seul un corps illisible reçoit le
+    /// message générique. Une salle inconnue avec une date illisible donne toujours `400`.
+    #[tokio::test]
+    async fn post_invalid_request_message_du_champ() {
+        let cas = [
+            (
+                r#"{"date":"2027-01-15","start":"10:00","end":"11:00"}"#,
+                MSG_PARTICIPANTS,
+            ),
+            (
+                r#"{"date":"2027-01-15","start":"10:00","end":"11:00","participants":""}"#,
+                MSG_PARTICIPANTS,
+            ),
+            (
+                r#"{"date":"2027-01-15","start":"10:00","end":"11:00","participants":"abc"}"#,
+                MSG_PARTICIPANTS,
+            ),
+            (
+                r#"{"date":"2027-01-15","start":"10:00","end":"11:00","participants":null}"#,
+                MSG_PARTICIPANTS,
+            ),
+            (
+                r#"{"start":"10:00","end":"11:00","participants":5}"#,
+                MSG_DATE,
+            ),
+            (
+                r#"{"date":"","start":"10:00","end":"11:00","participants":5}"#,
+                MSG_DATE,
+            ),
+            (
+                r#"{"date":"2027-02-30","start":"10:00","end":"11:00","participants":5}"#,
+                MSG_DATE,
+            ),
+            (
+                r#"{"date":"15/01/2027","start":"10:00","end":"11:00","participants":5}"#,
+                MSG_DATE,
+            ),
+            (
+                r#"{"date":"2027-01-15","end":"11:00","participants":5}"#,
+                MSG_DEBUT,
+            ),
+            (
+                r#"{"date":"2027-01-15","start":"","end":"11:00","participants":5}"#,
+                MSG_DEBUT,
+            ),
+            (
+                r#"{"date":"2027-01-15","start":"25:00","end":"11:00","participants":5}"#,
+                MSG_DEBUT,
+            ),
+            (
+                r#"{"date":"2027-01-15","start":"","end":"11:00","participants":""}"#,
+                MSG_DEBUT,
+            ),
+            (
+                r#"{"date":"2027-01-15","start":"10:00","participants":5}"#,
+                MSG_FIN,
+            ),
+            (
+                r#"{"date":"2027-01-15","start":"10:00","end":"","participants":5}"#,
+                MSG_FIN,
+            ),
+            ("ceci n'est pas du JSON", MSG_ILLISIBLE),
+            ("[1, 2]", MSG_ILLISIBLE),
+        ];
+        let app = app(horloge_defaut);
+        for (corps_requete, message) in cas {
+            let (statut, corps) = post_json(&app, "/rooms/Atlas/reservations", corps_requete).await;
+            assert_invalide(statut, &corps, message, corps_requete);
+        }
+        let demande = r#"{"date":"2027-02-30","start":"10:00","end":"11:00","participants":5}"#;
+        let (statut, corps) = post_json(&app, "/rooms/Z%C3%A9phyr/reservations", demande).await;
+        assert_invalide(statut, &corps, MSG_DATE, demande);
+    }
+
+    /// Clarification du 2026-12-28, plan.md P1 (T107) : consultation sans date, avec une date
+    /// vidée ou invalide → « Indiquez une date valide. ».
+    #[tokio::test]
+    async fn get_invalid_request_message_date() {
+        let app = app(horloge_defaut);
+        for uri in [
+            "/rooms/Atlas/reservations",
+            "/rooms/Atlas/reservations?date=",
+            "/rooms/Atlas/reservations?date=2027-13-01",
+        ] {
+            let (statut, corps) = get(&app, uri).await;
+            assert_invalide(statut, &corps, MSG_DATE, uri);
+        }
+    }
+
+    /// Clarification du 2026-12-28, FR-009 de 002 (T107) : annulation sans numéro →
+    /// « Indiquez le numéro de la réservation à annuler. ».
+    #[tokio::test]
+    async fn delete_invalid_request_message_numero() {
+        let app = app(horloge_defaut);
+        for uri in ["/reservations", "/reservations/"] {
+            let requete = Request::delete(uri)
+                .body(Body::empty())
+                .expect("requête DELETE");
+            let (statut, corps) = lire(&app, requete).await;
+            assert_invalide(statut, &corps, MSG_NUMERO, uri);
+        }
+    }
 }

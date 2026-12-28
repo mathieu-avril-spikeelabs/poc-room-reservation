@@ -106,6 +106,13 @@ Aucune violation à justifier (« Complexity Tracking » vide).
   Pour la liste des salles et la journée, qui se chargent sans action de l'utilisateur, le plan
   ajoute un bouton « Réessayer » à côté du message d'indisponibilité (changer de salle ou de date
   relance aussi la consultation).
+- **P5. Motifs `INVALID_REQUEST` en langage courant** (clarification du 2026-12-28, parcours du
+  relecteur, scénario 7 de quickstart.md §4) : l'interface affichant les motifs tels quels
+  (FR-009), les messages `INVALID_REQUEST` de l'API (`backend/src/api.rs`) sont reformulés sans
+  mention de JSON, de corps, de paramètre ni de format, et désignent le premier champ en cause
+  (date, début, fin, participants) ; un corps illisible garde un message générique. Statuts,
+  codes et ordre de priorité (FR-012 avant FR-007) inchangés ; aucune règle métier touchée.
+  Contrat `1.2.1` (tâche T107).
 
 Choix de présentation sans effet sur le comportement, cités pour mémoire : textes des messages
 produits par l'interface ([contracts/ui.md](./contracts/ui.md) §2–3), confirmation d'annulation
