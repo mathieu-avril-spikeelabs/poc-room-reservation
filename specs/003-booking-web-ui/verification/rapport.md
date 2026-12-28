@@ -136,23 +136,23 @@ Dans un navigateur, l'API (`TZ=Europe/Paris cargo run`) et l'interface (`cd fron
 npm run dev`) lancées, dérouler les 17 scénarios de
 [quickstart.md §4](../quickstart.md#4-scénarios-à-vérifier-à-la-main-relecteur-humain-pr-finale-sddone) :
 
-- [ ] 1. Ouverture : Atlas et la date du jour présélectionnées, journée affichée (US1-1, US1-2)
-- [ ] 2. Journée sans réservation (US1-4)
-- [ ] 3. Deux réservations successives, vue triée, champs remis à zéro (US2-1, US2-2) — **chronométrer SC-001**
-- [ ] 4. Chevauchement : motif du système, saisie conservée (US4-1)
-- [ ] 5. Correction : la confirmation remplace le refus (US4-10)
-- [ ] 6. Capacité dépassée (US4-2)
-- [ ] 7. Fin ≤ début, participants `0`, participants vide (US4-5, cas limites)
-- [ ] 8. Liste « Heure de début » : « non choisi » puis 00:00 … 23:30 (US4-3, FR-015)
-- [ ] 9. Créneau passé aujourd'hui (US4-4)
-- [ ] 10. Annuler puis « Renoncer » : aucune requête dans l'onglet Réseau (US3-1, US3-2)
-- [ ] 11. Confirmer l'annulation (US3-3, US3-4) — **chronométrer SC-001**
-- [ ] 12. Changement de salle : message effacé (US1-5, FR-012)
-- [ ] 13. Double clic sur « Réserver » : une seule réservation (FR-013)
-- [ ] 14. API arrêtée, réserver : message « injoignable », saisie conservée (US4-8)
-- [ ] 15. API arrêtée : journée puis liste des salles indisponibles avec « Réessayer » (US4-9, SC-005)
-- [ ] 16. API relancée, « Réessayer », la réservation aboutit sans ressaisie (cas limite « le système revient »)
-- [ ] 17. Parcours au clavier, `Échap` ferme le panneau d'annulation (FR-014)
+- [x] 1. Ouverture : Atlas et la date du jour présélectionnées, journée affichée (US1-1, US1-2)
+- [x] 2. Journée sans réservation (US1-4)
+- [x] 3. Deux réservations successives, vue triée, champs remis à zéro (US2-1, US2-2) — **chronométrer SC-001**
+- [x] 4. Chevauchement : motif du système, saisie conservée (US4-1)
+- [x] 5. Correction : la confirmation remplace le refus (US4-10)
+- [x] 6. Capacité dépassée (US4-2)
+- [x] 7. Fin ≤ début, participants `0`, participants vide (US4-5, cas limites)
+- [x] 8. Liste « Heure de début » : « non choisi » puis 00:00 … 23:30 (US4-3, FR-015)
+- [x] 9. Créneau passé aujourd'hui (US4-4)
+- [x] 10. Annuler puis « Renoncer » : aucune requête dans l'onglet Réseau (US3-1, US3-2)
+- [x] 11. Confirmer l'annulation (US3-3, US3-4) — **chronométrer SC-001**
+- [x] 12. Changement de salle : message effacé (US1-5, FR-012)
+- [x] 13. Double clic sur « Réserver » : une seule réservation (FR-013)
+- [x] 14. API arrêtée, réserver : message « injoignable », saisie conservée (US4-8)
+- [x] 15. API arrêtée : journée puis liste des salles indisponibles avec « Réessayer » (US4-9, SC-005)
+- [x] 16. API relancée, « Réessayer », la réservation aboutit sans ressaisie (cas limite « le système revient »)
+- [x] 17. Parcours au clavier, `Échap` ferme le panneau d'annulation (FR-014)
 
 SC-001 (scénarios 1, 3, 11) : un utilisateur qui découvre l'interface, sans documentation de
 l'API, consulte une journée, réserve un créneau libre puis l'annule en **moins de 2 minutes au
