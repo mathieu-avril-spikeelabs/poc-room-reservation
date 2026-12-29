@@ -1267,4 +1267,267 @@ describe("f005 — App", () => {
     expect(foundRooms()).toEqual(["Borée (4 places)", "Atlas (8 places)"]);
     expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
   });
+
+  it("US3-1, US3-2, FR-005, SC-005 : aucune salle assez grande, puis salles déjà réservées, jamais ensemble", async () => {
+    const tooSmall = "Aucune salle ne peut accueillir 9 personnes : la plus grande en accueille 8.";
+    const allBooked =
+      "Toutes les salles assez grandes sont déjà réservées sur tout ou partie de ce créneau.";
+    let message = tooSmall;
+    const { api, searchRooms } = searchApi(() => ({ kind: "ok", value: { rooms: [], message } }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch({ participants: "9" });
+    await submitSearch();
+    const zoneStatuses = () =>
+      within(searchZone())
+        .queryAllByRole("status")
+        .map((e) => e.textContent);
+    expect(zoneStatuses()).toEqual([tooSmall]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(foundRooms()).toBeNull();
+    expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "9"]);
+
+    message = allBooked;
+    choose("Participants à la réunion", "5");
+    expect(zoneStatuses()).toEqual([]);
+    await submitSearch();
+    expect(zoneStatuses()).toEqual([allBooked]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(foundRooms()).toBeNull();
+    expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "5"]);
+    expect(searchRooms).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    {
+      ref: "créneau invalide",
+      criteria: { start: "14:00", end: "13:00" },
+      sent: { start: "14:00", end: "13:00", participants: 3 },
+      code: "INVALID_SLOT",
+      message:
+        "Créneau invalide : l'heure de fin doit être strictement postérieure à l'heure de début, le même jour.",
+    },
+    {
+      ref: "participants invalides",
+      criteria: { participants: "0" },
+      sent: { start: "10:00", end: "11:00", participants: 0 },
+      code: "INVALID_PARTICIPANTS",
+      message: "Nombre de participants invalide : il doit être un entier strictement positif.",
+    },
+    {
+      ref: "créneau passé",
+      criteria: { date: TODAY, start: "09:00", end: "10:00" },
+      sent: { date: TODAY, start: "09:00", end: "10:00", participants: 3 },
+      code: "SLOT_IN_PAST",
+      message: "Créneau dans le passé : le créneau demandé est déjà terminé.",
+    },
+    {
+      ref: "heure de début non choisie",
+      criteria: { start: "" },
+      sent: { start: "", end: "11:00", participants: 3 },
+      code: "INVALID_REQUEST",
+      message: "Choisissez une heure de début.",
+    },
+    {
+      ref: "horaires non alignés",
+      criteria: {},
+      sent: { start: "10:00", end: "11:00", participants: 3 },
+      code: "MISALIGNED_TIMES",
+      message:
+        "Horaires non alignés : le début et la fin doivent tomber sur une tranche de 30 minutes (minutes à 00 ou 30).",
+    },
+  ])(
+    "US3-3 à US3-6, CL4, CL5, FR-011 : $ref, motif tel quel, saisie conservée, recherche relancée",
+    async ({ criteria, sent, code, message }) => {
+      let refused = true;
+      const { api, searchRooms } = searchApi(() =>
+        refused ? { kind: "refused", code, message } : { kind: "ok", value: both },
+      );
+      renderApp(api);
+      await screen.findByText(EMPTY_DAY);
+      fillSearch(criteria);
+      const typed = searchValues();
+      await submitSearch();
+      expect(searchRooms).toHaveBeenCalledTimes(1);
+      expect(searchRooms).toHaveBeenCalledWith({ date: "2027-01-20", ...sent });
+      expect(within(searchZone()).getByRole("alert").textContent).toBe(message);
+      expect(foundRooms()).toBeNull();
+      expect(resultHeading()).toBeNull();
+      expect(searchValues()).toEqual(typed);
+
+      refused = false;
+      await submitSearch();
+      expect(searchRooms).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(foundRooms()).toEqual(["Borée (4 places)", "Atlas (8 places)"]);
+    },
+  );
+
+  it.each([
+    {
+      ref: "créneau déjà réservé",
+      code: "SLOT_ALREADY_BOOKED",
+      message: "Créneau déjà réservé : une réservation existante chevauche ce créneau.",
+    },
+    {
+      ref: "créneau devenu passé",
+      code: "SLOT_IN_PAST",
+      message: "Créneau dans le passé : le créneau demandé est déjà terminé.",
+    },
+  ])(
+    "US3-7, CL7, FR-011 : $ref, refus pour Borée, puis Atlas réservée depuis la même liste",
+    async ({ code, message }) => {
+      const atlasBooked = resa(13, "10:00", "11:00", { date: "2027-01-20", participants: 3 });
+      const { api, book, listDay, searchRooms } = searchApi(
+        () => ({ kind: "ok", value: both }),
+        {},
+        async (room) =>
+          room === "Borée"
+            ? { kind: "refused", code, message }
+            : { kind: "ok", value: atlasBooked },
+      );
+      renderApp(api);
+      await screen.findByText(EMPTY_DAY);
+      fillSearch();
+      await submitSearch();
+      await reserve(RESERVE_BOREA);
+      expect(within(searchZone()).getByRole("alert").textContent).toBe(message);
+      expect(foundRooms()).toEqual(["Borée (4 places)", "Atlas (8 places)"]);
+      expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
+      expect([controlValue("Salle"), controlValue("Date")]).toEqual(["Atlas", TODAY]);
+      expect(listDay).toHaveBeenCalledTimes(1);
+
+      await reserve(RESERVE_ATLAS);
+      expect(book.mock.calls.map(([room]) => room)).toEqual(["Borée", "Atlas"]);
+      expect(book).toHaveBeenLastCalledWith("Atlas", {
+        date: "2027-01-20",
+        start: "10:00",
+        end: "11:00",
+        participants: 3,
+      });
+      expect(screen.getByText(formatBooked(atlasBooked))).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByText(message)).toBeNull();
+      expect(controlValue("Date")).toBe("2027-01-20");
+      expect(searchRooms).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  /** Avance l'horloge simulée et laisse React appliquer les réponses. */
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  /** `fetch` simulé : salles et journées vides servies, `held` décide des demandes retenues. */
+  function heldFetch(held: (url: string, init?: RequestInit) => boolean) {
+    const pending: ((r: Response) => void)[] = [];
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      if (held(url, init)) return new Promise<Response>((r) => pending.push(r));
+      if (url === "/api/rooms") return Promise.resolve(new Response(JSON.stringify(rooms)));
+      if (url.startsWith("/api/available-rooms"))
+        return Promise.resolve(new Response(JSON.stringify(both)));
+      return Promise.resolve(new Response(JSON.stringify({ reservations: [] })));
+    });
+    return { fetchMock, pending };
+  }
+
+  it("CL10, Q1, FR-012 : réservation sans réponse en 10 s, « non confirmée » conservée, réponse tardive ignorée", async () => {
+    vi.useFakeTimers();
+    try {
+      const { fetchMock, pending } = heldFetch((_url, init) => init?.method === "POST");
+      render(<App api={createHttpApi(fetchMock)} today={() => TODAY} />);
+      await advance(0);
+      fillSearch();
+      fireEvent.click(screen.getByRole("button", { name: "Rechercher" }));
+      await advance(0);
+      fireEvent.click(screen.getByRole("button", { name: RESERVE_BOREA }));
+      await advance(9_999);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(isDisabled(screen.getByLabelText("Salle"))).toBe(true);
+      await advance(1);
+      const down =
+        "Le système de réservation est injoignable : la réservation de la salle Borée n'a pas pu être confirmée. Vérifiez la journée du 2027-01-20 pour cette salle avant de réessayer.";
+      expect(within(searchZone()).getByRole("alert").textContent).toBe(down);
+      expect(isDisabled(screen.getByLabelText("Salle"))).toBe(false);
+
+      // Q1 : l'utilisateur va vérifier la journée de Borée, la consigne reste lisible.
+      choose("Salle", "Borée");
+      await advance(0);
+      expect(within(searchZone()).getByRole("alert").textContent).toBe(down);
+
+      // Réponse 201 tardive : sans effet.
+      expect(pending).toHaveLength(1);
+      const calls = fetchMock.mock.calls.length;
+      await act(async () => {
+        pending[0]?.(new Response(JSON.stringify(boreaBooked), { status: 201 }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(within(searchZone()).getByRole("alert").textContent).toBe(down);
+      expect(screen.queryByText(/confirmée :/)).toBeNull();
+      expect(foundRooms()).toEqual(["Borée (4 places)", "Atlas (8 places)"]);
+      expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
+      expect([controlValue("Salle"), controlValue("Date")]).toEqual(["Borée", TODAY]);
+      expect(fetchMock).toHaveBeenCalledTimes(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("US3-8, CL9, FR-012 : recherche sans réponse en 10 s, contrôles réactivés, réponse tardive ignorée", async () => {
+    vi.useFakeTimers();
+    try {
+      const { fetchMock, pending } = heldFetch((url) => url.startsWith("/api/available-rooms"));
+      render(<App api={createHttpApi(fetchMock)} today={() => TODAY} />);
+      await advance(0);
+      fillSearch();
+      fireEvent.click(screen.getByRole("button", { name: "Rechercher" }));
+      const controls = [...DAY_CONTROLS, ...SEARCH_CONTROLS];
+      const disabled = () => controls.map((label) => isDisabled(screen.getByLabelText(label)));
+      await advance(9_999);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(disabled()).toEqual(controls.map(() => true));
+      await advance(1);
+      expect(within(searchZone()).getByRole("alert").textContent).toBe(SEARCH_DOWN);
+      expect(disabled()).toEqual(controls.map(() => false));
+      expect(isDisabled(screen.getByRole("button", { name: "Rechercher" }))).toBe(false);
+
+      // Réponse 200 tardive : sans effet.
+      expect(pending).toHaveLength(1);
+      await act(async () => {
+        pending[0]?.(new Response(JSON.stringify(both)));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(within(searchZone()).getByRole("alert").textContent).toBe(SEARCH_DOWN);
+      expect(foundRooms()).toBeNull();
+      expect(resultHeading()).toBeNull();
+      expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("CL11, FR-009 : réservation acceptée mais journée non relue, confirmation et panne ensemble", async () => {
+    const { api, listDay } = searchApi(
+      () => ({ kind: "ok", value: both }),
+      {},
+      async () => ({ kind: "ok", value: boreaBooked }),
+    );
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch({ date: TODAY });
+    await submitSearch();
+    listDay.mockImplementation(async () => ({ kind: "unreachable" }));
+    await reserve(RESERVE_BOREA);
+    expect(listDay).toHaveBeenLastCalledWith("Borée", TODAY);
+    expect(formatBooked(boreaBooked)).toContain("n° 12");
+    expect(screen.getAllByRole("status").map((e) => e.textContent)).toEqual([
+      "La vue de la journée n'a pas pu être mise à jour : le système de réservation est injoignable.",
+      formatBooked(boreaBooked),
+    ]);
+    expect(screen.queryByText(EMPTY_DAY)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
