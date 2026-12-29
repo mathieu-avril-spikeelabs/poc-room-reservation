@@ -35,8 +35,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::domain::{
-    BookingRequest, CancellationRefusal, Refusal, Reservation, ReservationChanges, Room,
-    reservations_for_day, validate_booking, validate_cancellation, validate_modification,
+    BookingRequest, CancellationRefusal, ModificationRefusal, Refusal, Reservation,
+    ReservationChanges, Room, reservations_for_day, validate_booking, validate_cancellation,
+    validate_modification,
 };
 
 /// État partagé de l'application (research.md R7, R9).
@@ -241,8 +242,9 @@ async fn modify_reservation(
         Ok(changes) => changes,
         Err(error) => return error.into_response(),
     };
+    // Numéro mal écrit : il ne désigne aucune réservation, comme pour l'annulation (FR-007).
     let Some(number) = parse_number(&segment) else {
-        return ApiError::not_implemented().into_response();
+        return ApiError::from(ModificationRefusal::UnknownReservation).into_response();
     };
     let now = (state.now)();
     let mut store = lock_store(&state);
@@ -253,8 +255,8 @@ async fn modify_reservation(
             store.reservations[position] = reservation;
             (StatusCode::OK, Json(dto)).into_response()
         }
-        // Refus : rien n'est modifié (FR-007).
-        Err(_) => ApiError::not_implemented().into_response(),
+        // Refus : rien n'est modifié, le motif prioritaire est renvoyé (FR-007).
+        Err(refusal) => ApiError::from(refusal).into_response(),
     }
 }
 
@@ -578,6 +580,28 @@ impl From<CancellationRefusal> for ApiError {
                           être annulée."
                     .to_string(),
             },
+        }
+    }
+}
+
+impl From<ModificationRefusal> for ApiError {
+    /// Correspondance motif de refus de modification → statut, code stable et message français
+    /// (specs/004-modifier-reservation, FR-007, research.md M3, exemples de
+    /// `contracts/openapi.yaml`). « Réservation inconnue » a la même réponse que pour
+    /// l'annulation ; les motifs 3 à 8 ont celle d'une nouvelle réservation.
+    fn from(refusal: ModificationRefusal) -> Self {
+        match refusal {
+            ModificationRefusal::UnknownReservation => {
+                CancellationRefusal::UnknownReservation.into()
+            }
+            ModificationRefusal::ReservationEnded => ApiError {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "RESERVATION_ENDED",
+                message: "Réservation terminée : une réservation déjà terminée ne peut plus \
+                          être modifiée."
+                    .to_string(),
+            },
+            ModificationRefusal::Rule(refusal) => refusal.into(),
         }
     }
 }

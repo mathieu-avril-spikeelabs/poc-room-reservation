@@ -156,7 +156,7 @@ consultation complète avant et après (SC-003).
 
 ### Implémentation
 
-- [ ] T030 [US2] Dans `backend/src/api.rs`, ajouter `From<ModificationRefusal> for ApiError` : `404 RESERVATION_NOT_FOUND` avec le message existant, `422 RESERVATION_ENDED` avec le message de la modification, et `Rule` par la correspondance existante de `Refusal` ; un numéro mal écrit donne aussi `404` (FR-007, SC-003, M3, `data-model.md` `ModificationRefusal`)
+- [X] T030 [US2] Dans `backend/src/api.rs`, ajouter `From<ModificationRefusal> for ApiError` : `404 RESERVATION_NOT_FOUND` avec le message existant, `422 RESERVATION_ENDED` avec le message de la modification, et `Rule` par la correspondance existante de `Refusal` ; un numéro mal écrit donne aussi `404` (FR-007, SC-003, M3, `data-model.md` `ModificationRefusal`)
 - [ ] T031 [US2] Dans `backend/src/api.rs`, faire renvoyer à `parse_changes` les erreurs `400 INVALID_REQUEST` du tableau de `data-model.md` §3 (corps illisible, premier élément illisible, aucun élément), avant l'analyse du numéro, et faire répondre `400` à `modify_without_number` ; les messages existants sont réutilisés, les deux nouveaux viennent de `contracts/api-changes.md` (FR-008, M4)
 - [ ] T032 [US2] Dans `backend/src/api.rs`, supprimer `ApiError::not_implemented()` et tout `501` ; `grep -rnE "NOT_IMPLEMENTED|not_implemented" backend/src` ne renvoie rien (api-changes.md « Vérification »)
 - [ ] T033 [US2] Vert : lancer `cargo test --locked` ; toute la suite passe, 001 à 003 compris (SC-006) — fichiers : `backend/`
