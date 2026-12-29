@@ -186,3 +186,70 @@ describe("f003 — api", () => {
     expect(signal?.aborted).toBe(true);
   });
 });
+
+describe("f004 — api", () => {
+  const payload = { date: "2027-01-15", start: "14:00", end: "15:00", participants: 5 };
+  const modified = { ...reservation, start: "14:00", end: "15:00" };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("M1, M6 : modify envoie PATCH, l'en-tête JSON et les quatre champs", async () => {
+    const fetchMock = fetchReturning(200, modified);
+    await createHttpApi(fetchMock).modify(7, payload);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/reservations/7");
+    expect(init?.method).toBe("PATCH");
+    expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(String(init?.body))).toEqual(payload);
+  });
+
+  it("FR-013 : modify acceptée → ok avec la réservation renvoyée", async () => {
+    expect(await createHttpApi(fetchReturning(200, modified)).modify(7, payload)).toEqual({
+      kind: "ok",
+      value: modified,
+    });
+  });
+
+  it("FR-013 : modify refusée → refused, message intact", async () => {
+    const message =
+      "Réservation terminée : une réservation déjà terminée ne peut plus être modifiée.";
+    const fetchMock = fetchReturning(422, { code: "RESERVATION_ENDED", message });
+    expect(await createHttpApi(fetchMock).modify(7, payload)).toEqual({
+      kind: "refused",
+      code: "RESERVATION_ENDED",
+      message,
+    });
+  });
+
+  it("FR-013 : erreur réseau ou 5xx → unreachable", async () => {
+    const down = vi.fn<typeof fetch>(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await expect(createHttpApi(down).modify(7, payload)).resolves.toEqual({ kind: "unreachable" });
+    const proxy = fetchReturning(502, "<html>Bad Gateway</html>");
+    expect(await createHttpApi(proxy).modify(7, payload)).toEqual({ kind: "unreachable" });
+  });
+
+  it("FR-014 : délai de 10 s → unreachable et requête annulée", async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const fetchMock = vi.fn<typeof fetch>((_input, init) => {
+      signal = init?.signal ?? undefined;
+      return new Promise<Response>(() => {});
+    });
+    let result: unknown = "en attente";
+    void createHttpApi(fetchMock)
+      .modify(7, payload)
+      .then((r) => {
+        result = r;
+      });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(result).toBe("en attente");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toEqual({ kind: "unreachable" });
+    expect(signal?.aborted).toBe(true);
+  });
+});
