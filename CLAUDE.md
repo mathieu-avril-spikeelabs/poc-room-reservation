@@ -15,7 +15,7 @@ Application de réservation de salles développée en Spec-Driven Development av
 ## Contrat d'API
 - Toute fonctionnalité qui modifie l'API met à jour `contracts/openapi.yaml` (version sémantique de `info.version`, entrée dans l'historique de la description) au lieu de créer un nouveau contrat complet.
 - Le dossier `contracts/` d'une fonctionnalité ne contient que la description des changements qu'elle apporte ; les contrats complets qui s'y trouvent déjà sont des instantanés historiques à ne pas modifier.
-- Fonctionnalités en parallèle : chacune part de la version de `contracts/openapi.yaml` présente sur `main` au moment où elle le modifie. Si une autre fonctionnalité a changé le contrat entre-temps, la PR est en conflit : on la met à jour en fusionnant `main` dans sa branche (jamais de push forcé), on reprend la version suivante de celle de `main` et on ajoute son entrée à la suite de l'historique.
+- Fonctionnalités en parallèle : chacune part de la version de `contracts/openapi.yaml` présente sur `main` à la création de sa branche. Si une autre fonctionnalité a été livrée entre-temps avec un changement du contrat, la fusion de `main` dans la branche (avant livraison) est en conflit : on reprend la version suivante de celle de `main` et on ajoute son entrée à la suite de l'historique.
 
 ## Vérifications
 Toutes les commandes se lancent depuis la racine du dépôt.
@@ -29,11 +29,18 @@ Avant d'ouvrir une PR qui modifie le comportement, lancer l'application et véri
 - Back-end : `TZ=Europe/Paris cargo run` (API sur 127.0.0.1:3000), puis requêtes `curl`. Sous Windows (PowerShell), `cargo run` seul : l'API prend l'heure locale de la machine.
 - Front-end : lancer l'API comme ci-dessus, puis `cd frontend && npm ci && npm run dev` (interface sur 127.0.0.1:5173). L'interface joint l'API par le proxy `/api` → `127.0.0.1:3000` du serveur Vite : l'API doit donc être lancée. L'essai réel est réparti en deux rôles (`specs/003-booking-web-ui/quickstart.md` §2 bis) :
   - agent (pas de navigateur) : à chaque phase qui touche le front-end, vérification par `curl` à travers le proxy (page servie en `200` avec `<div id="root">`, `curl http://127.0.0.1:5173/api/rooms`, requêtes valides et invalides via `/api`), puis arrêt de tous les processus lancés ;
-  - relecteur humain : parcours dans un navigateur des scénarios du `quickstart.md` de la fonctionnalité (pour 003 : les 17 scénarios du §4) sur sa PR finale `sdd:done`.
+  - relecteur humain : parcours dans un navigateur des scénarios du `quickstart.md` de la fonctionnalité (pour 003 : les 17 scénarios du §4) sur la branche de la fonctionnalité, après la fusion de la PR `sdd:done` et avant la livraison.
+
+## Branches de fonctionnalité
+- Chaque fonctionnalité vit sur sa propre branche, nommée comme son dossier de spec (`004-modifier-reservation` pour `specs/004-modifier-reservation/`), créée depuis `main`. Toute la chaîne (spec, plan, tâches, phases) fusionne ses PR dans cette branche, jamais dans `main`.
+- Une PR de la chaîne a pour base la branche de la fonctionnalité ; sa branche de travail commence par le même nom (`004-modifier-reservation-spec`, `004-modifier-reservation-plan`, `004-modifier-reservation-phase-3`…).
+- La branche de la fonctionnalité reste utilisable après chaque fusion : un comportement pas encore implémenté renvoie une erreur explicite (501 côté API, message clair côté interface).
+- Livraison : quand la dernière PR `sdd:done` est fusionnée et le parcours du relecteur validé sur la branche, l'humain ouvre une PR de la branche de la fonctionnalité vers `main`, sans label `sdd:`, et la fusionne quand il décide de livrer. Les fonctionnalités se livrent dans n'importe quel ordre.
+- Avant la livraison, si `main` a avancé, fusionner `main` dans la branche de la fonctionnalité (jamais de rebase ni de push forcé), résoudre les conflits (voir Contrat d'API) et relancer `./check.sh` et l'essai réel.
 
 ## Spec Kit
-- Plusieurs fonctionnalités peuvent avancer en même temps (constitution, principe I) : il n'existe pas de « fonctionnalité en cours » unique. `.specify/feature.json` n'est donc plus versionné (il est ignoré par git) ; il ne sert que de raccourci local.
+- Plusieurs fonctionnalités peuvent avancer en même temps (constitution, principe I) : il n'existe pas de « fonctionnalité en cours » unique. `.specify/feature.json` n'est donc pas versionné (il est ignoré par git) ; il ne sert que de raccourci local.
 - Avant toute commande `/speckit-*` autre que `/speckit-specify`, désigner la fonctionnalité par l'environnement, sans écrire de pointeur : `export SPECIFY_FEATURE_DIRECTORY=specs/NNN-nom SPECIFY_FEATURE_NO_PERSIST=1`.
-- Une PR ne touche qu'une seule fonctionnalité, donc un seul dossier `specs/NNN-…/` : c'est ce dossier qui désigne la fonctionnalité pour les postes de la chaîne. Les branches de travail commencent par ce numéro (`004-plan`, `004-phase-3`…).
-- Numérotation : `/speckit-specify` prend le numéro qui suit le plus grand dossier de `specs/` de la branche courante. Deux specs créées en même temps depuis le même `main` recevraient le même numéro : fixer le dossier de la seconde (`SPECIFY_FEATURE_DIRECTORY=specs/005-nom`) ou la créer après la fusion de la première.
+- Une PR ne touche qu'un seul dossier `specs/NNN-…/` : celui de sa fonctionnalité.
+- Nouvelle spec : choisir le numéro qui suit le plus grand déjà pris, en comptant les dossiers de `specs/` sur `main` ET les branches de fonctionnalité distantes (`git ls-remote --heads origin`), car les specs en cours ne sont pas encore dans `main` ; le fixer avec `SPECIFY_FEATURE_DIRECTORY=specs/NNN-nom` avant `/speckit-specify`. Puis créer la branche `NNN-nom` depuis `main`, la pousser telle quelle, pousser la spec sur `NNN-nom-spec` et ouvrir la PR de spec vers `NNN-nom` avec le label `sdd:spec`.
 - Ne jamais écrire de chemin absolu dans `SPECIFY_FEATURE_DIRECTORY` ni dans `.specify/feature.json`.
