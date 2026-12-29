@@ -217,7 +217,7 @@ défaut : l'échec est consigné, puis corrigé par T051.
 
 ## Phase 6 : Finition et vérification finale
 
-- [ ] T053 [P] Mettre à jour `frontend/README.md` : renvoi vers `specs/005-trouver-salle-libre/` et commande `npx vitest run -t f005` ; ajouter à `CLAUDE.md` (section Vérifications) la même commande ciblée et `cargo test --locked f005` (principe V)
+- [X] T053 [P] Mettre à jour `frontend/README.md` : renvoi vers `specs/005-trouver-salle-libre/` et commande `npx vitest run -t f005` ; ajouter à `CLAUDE.md` (section Vérifications) la même commande ciblée et `cargo test --locked f005` (principe V)
 - [ ] T054 [P] Vérifier l'absence d'échafaudage : aucun `todo!`, `unimplemented!`, `throw new Error` ni « prochaine version » dans `backend/src/` et `frontend/src/` ; aucun test ignoré (`#[ignore]`, `.skip`, `.only`, `.todo`) dans `backend/` et `frontend/src/` (principe II)
 - [ ] T055 Contrôler la [matrice de couverture](#annexe--matrice-de-couverture) : pour chaque scénario et chaque cas limite, retrouver le test nommé dans `cargo test --locked f005 -- --list` ou `npx vitest list -t f005`, et noter son nom dans `specs/005-trouver-salle-libre/verification/rapport.md` ; toute ligne sans test est complétée avant de continuer (principe II, SC-002, SC-005)
 - [ ] T056 Vérifier que `contracts/openapi.yaml`, `backend/src/api.rs`, `frontend/src/api.ts` et `specs/005-trouver-salle-libre/contracts/` concordent (chemin, paramètres, champs, messages) ; revalider le contrat avec `openapi-spec-validator` (FR-001 à FR-005, principe III)
