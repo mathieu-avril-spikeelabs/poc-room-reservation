@@ -147,12 +147,12 @@ leur motif, consultation identique.
 Statuts, codes et messages exacts : `contracts/api-changes.md`. Chaque test de refus compare la
 consultation complète avant et après (SC-003).
 
-- [ ] T024 [US2] Dans `backend/tests/api.rs`, `mod f004`, écrire `patch_refus_motif_et_etat_inchange` : un cas pour chacun des scénarios US2-1 à US2-6 et US2-9, avec statut, code et message (US2-1 à US2-6, US2-9, FR-004, FR-007, SC-003, CL5, CL11)
-- [ ] T025 [US2] Dans `backend/tests/api.rs`, `mod f004`, écrire `patch_numero_inconnu_404` (`99`, `abc`, `0`, `007`, numéro annulé : même message) et `patch_terminee_422` (message de la modification ; celui de `DELETE` reste « … ne peut plus être annulée. ») (US2-7, US2-8, FR-007, M3, CL7)
-- [ ] T026 [US2] Dans `backend/tests/api.rs`, `mod f004`, écrire `patch_illisible_400` (par champ : `null`, `""`, mauvais type, valeur illisible ; plusieurs champs illisibles → premier dans l'ordre date, début, fin, participants ; un champ illisible à côté d'un champ valide → rien n'est appliqué) et `patch_rien_a_modifier_400` (`{}` et `{"room":"Borée"}`) (US2-10, FR-008, SC-003, M4, P4, CL6, CL11)
-- [ ] T027 [US2] Dans `backend/tests/api.rs`, `mod f004`, écrire `patch_corps_illisible_400` (corps vide, non JSON, tableau), `patch_illisible_avant_inconnue` (corps illisible sur `99` et sur `abc` → `400`) et `patch_sans_numero_400` (`/reservations` et `/reservations/`) (FR-008, M4, CL7, CL8)
-- [ ] T028 [US2] Dans `backend/tests/api.rs`, `mod f004`, écrire `patch_ne_consomme_pas_de_numero` : après une modification acceptée puis une refusée (statut `409` ou `422` vérifié), la réservation suivante porte le numéro qu'elle aurait eu sans elles (FR-002, FR-007, CL12)
-- [ ] T029 [US2] Rouge : lancer `cargo test --locked f004` et constater l'échec de tous les tests de T024 à T028 sur le statut `501` au lieu de `400`, `404`, `409` ou `422` ; les tests de la phase 3 restent verts — fichier : `backend/tests/api.rs`
+- [X] T024 [US2] Dans `backend/tests/api.rs`, `mod f004`, écrire `patch_refus_motif_et_etat_inchange` : un cas pour chacun des scénarios US2-1 à US2-6 et US2-9, avec statut, code et message (US2-1 à US2-6, US2-9, FR-004, FR-007, SC-003, CL5, CL11)
+- [X] T025 [US2] Dans `backend/tests/api.rs`, `mod f004`, écrire `patch_numero_inconnu_404` (`99`, `abc`, `0`, `007`, numéro annulé : même message) et `patch_terminee_422` (message de la modification ; celui de `DELETE` reste « … ne peut plus être annulée. ») (US2-7, US2-8, FR-007, M3, CL7)
+- [X] T026 [US2] Dans `backend/tests/api.rs`, `mod f004`, écrire `patch_illisible_400` (par champ : `null`, `""`, mauvais type, valeur illisible ; plusieurs champs illisibles → premier dans l'ordre date, début, fin, participants ; un champ illisible à côté d'un champ valide → rien n'est appliqué) et `patch_rien_a_modifier_400` (`{}` et `{"room":"Borée"}`) (US2-10, FR-008, SC-003, M4, P4, CL6, CL11)
+- [X] T027 [US2] Dans `backend/tests/api.rs`, `mod f004`, écrire `patch_corps_illisible_400` (corps vide, non JSON, tableau), `patch_illisible_avant_inconnue` (corps illisible sur `99` et sur `abc` → `400`) et `patch_sans_numero_400` (`/reservations` et `/reservations/`) (FR-008, M4, CL7, CL8)
+- [X] T028 [US2] Dans `backend/tests/api.rs`, `mod f004`, écrire `patch_ne_consomme_pas_de_numero` : après une modification acceptée puis une refusée (statut `409` ou `422` vérifié), la réservation suivante porte le numéro qu'elle aurait eu sans elles (FR-002, FR-007, CL12)
+- [X] T029 [US2] Rouge : lancer `cargo test --locked f004` et constater l'échec de tous les tests de T024 à T028 sur le statut `501` au lieu de `400`, `404`, `409` ou `422` ; les tests de la phase 3 restent verts — fichier : `backend/tests/api.rs`
 
 ### Implémentation
 
