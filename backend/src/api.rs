@@ -12,6 +12,9 @@
 //! L'annulation `DELETE /reservations/{number}` (specs/002-booking-cancellation) suit le même
 //! schéma : demande sans numéro rejetée en `400` (FR-009), puis décision confiée à
 //! [`validate_cancellation`] (FR-008).
+//!
+//! La modification `PATCH /reservations/{number}` (specs/004-modifier-reservation) est déclarée
+//! mais pas encore prise en charge : elle répond `501`, sans toucher au stockage.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -77,11 +80,21 @@ pub fn router(state: AppState) -> Router {
             post(create_reservation).get(list_reservations),
         )
         // Annulation par le seul numéro (specs/002-booking-cancellation, FR-004, plan.md D4).
-        .route("/reservations/{number}", delete(cancel_reservation))
+        // Modification sur le même chemin (specs/004-modifier-reservation, FR-001, research.md M1).
+        .route(
+            "/reservations/{number}",
+            delete(cancel_reservation).patch(modify_reservation),
+        )
         // Demande sans numéro, déclarée explicitement pour renvoyer l'erreur du contrat plutôt
-        // que le 404 générique d'axum (FR-009 de 002, research.md N6).
-        .route("/reservations", delete(cancel_without_number))
-        .route("/reservations/", delete(cancel_without_number))
+        // que le 404 générique d'axum (FR-009 de 002, research.md N6 ; FR-008 de 004).
+        .route(
+            "/reservations",
+            delete(cancel_without_number).patch(modify_without_number),
+        )
+        .route(
+            "/reservations/",
+            delete(cancel_without_number).patch(modify_without_number),
+        )
         .with_state(Arc::new(state))
 }
 
@@ -200,6 +213,18 @@ async fn cancel_reservation(
 /// (specs/002-booking-cancellation, FR-009, research.md N6).
 async fn cancel_without_number() -> Response {
     ApiError::invalid_request(MSG_NUMBER).into_response()
+}
+
+/// `PATCH /reservations/{number}` (specs/004-modifier-reservation, FR-001) : pas encore prise en
+/// charge, répond `501` sans toucher au stockage.
+async fn modify_reservation() -> Response {
+    ApiError::not_implemented().into_response()
+}
+
+/// `PATCH /reservations` et `PATCH /reservations/` (specs/004-modifier-reservation, FR-008) :
+/// demande sans numéro, pas encore prise en charge, répond `501` sans toucher au stockage.
+async fn modify_without_number() -> Response {
+    ApiError::not_implemented().into_response()
 }
 
 /// Numéro de réservation écrit en décimal canonique (data-model.md §3, research.md N6) :
@@ -384,6 +409,18 @@ impl ApiError {
             status: StatusCode::BAD_REQUEST,
             code: "INVALID_REQUEST",
             message: message.into(),
+        }
+    }
+
+    /// Modification pas encore prise en charge (specs/004-modifier-reservation) : `501`
+    /// transitoire, hors contrat, supprimé quand l'opération est complète.
+    fn not_implemented() -> Self {
+        Self {
+            status: StatusCode::NOT_IMPLEMENTED,
+            code: "NOT_IMPLEMENTED",
+            message: "Cette demande de modification n'est pas encore prise en charge : rien n'a \
+                      été modifié."
+                .to_string(),
         }
     }
 }
