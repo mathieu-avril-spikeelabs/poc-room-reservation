@@ -11,8 +11,11 @@
 //!
 //! L'annulation `DELETE /reservations/{number}` (specs/002-booking-cancellation) suit le même
 //! schéma : demande sans numéro rejetée en `400` (FR-009), puis décision confiée à
-//! [`validate_cancellation`] (FR-008).
+//! [`validate_cancellation`] (FR-008). La recherche `GET /available-rooms`
+//! (specs/005-trouver-salle-libre) aussi : paramètre illisible rejeté en `400`, puis décision
+//! confiée à [`find_available_rooms`] (FR-004).
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::{
@@ -30,8 +33,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::domain::{
-    BookingRequest, CancellationRefusal, Refusal, Reservation, Room, reservations_for_day,
-    validate_booking, validate_cancellation,
+    BookingRequest, CancellationRefusal, Refusal, Reservation, Room, RoomSearch, RoomSearchOutcome,
+    find_available_rooms, reservations_for_day, validate_booking, validate_cancellation,
 };
 
 /// État partagé de l'application (research.md R7, R9).
@@ -72,6 +75,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         // Liste des salles (specs/003-booking-web-ui, FR-001, research.md W1).
         .route("/rooms", get(list_rooms))
+        // Recherche d'une salle libre (specs/005-trouver-salle-libre, FR-001, research.md S1).
+        .route("/available-rooms", get(search_available_rooms))
         .route(
             "/rooms/{room_name}/reservations",
             post(create_reservation).get(list_reservations),
@@ -92,6 +97,45 @@ pub fn router(state: AppState) -> Router {
 /// le `Store` (les salles n'y sont pas), aucune lecture d'horloge.
 async fn list_rooms(State(state): State<Arc<AppState>>) -> Json<Vec<RoomDto>> {
     Json(state.rooms.iter().map(RoomDto::from).collect())
+}
+
+/// `GET /available-rooms?date=…&start=…&end=…&participants=…` (specs/005-trouver-salle-libre,
+/// FR-001 à FR-005, research.md S1, S3, S4).
+///
+/// Le stockage est seulement lu : rien n'est enregistré ni bloqué et aucun numéro n'est
+/// consommé (FR-001). L'absence de salle n'est pas une erreur : `200`, liste vide et message
+/// (FR-005).
+async fn search_available_rooms(
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let search = match parse_search(&params) {
+        Ok(search) => search,
+        Err(error) => return error.into_response(),
+    };
+    let now = (state.now)();
+    let store = lock_store(&state);
+    let (rooms, message) =
+        match find_available_rooms(&search, &state.rooms, &store.reservations, now) {
+            Ok(RoomSearchOutcome::Available(rooms)) => (rooms, None),
+            Ok(RoomSearchOutcome::NoRoomLargeEnough { largest_capacity }) => {
+                let message = format!(
+                    "Aucune salle ne peut accueillir {} personnes : la plus grande en accueille \
+                     {largest_capacity}.",
+                    search.participants
+                );
+                (vec![], Some(message))
+            }
+            Ok(RoomSearchOutcome::AllLargeEnoughBooked) => {
+                (vec![], Some(MSG_ALL_BOOKED.to_string()))
+            }
+            Err(refusal) => return ApiError::from(refusal).into_response(),
+        };
+    let dto = AvailableRoomsDto {
+        rooms: rooms.iter().map(RoomDto::from).collect(),
+        message,
+    };
+    (StatusCode::OK, Json(dto)).into_response()
 }
 
 /// `POST /rooms/{roomName}/reservations` (FR-002, FR-008, data-model.md §4).
@@ -222,6 +266,11 @@ const MSG_END: &str = "Choisissez une heure de fin.";
 const MSG_PARTICIPANTS: &str = "Indiquez le nombre de participants (un nombre entier).";
 const MSG_NUMBER: &str = "Indiquez le numéro de la réservation à annuler.";
 
+/// Raison d'un résultat de recherche vide quand toutes les salles assez grandes sont prises
+/// (specs/005-trouver-salle-libre, FR-005, data-model.md §2).
+const MSG_ALL_BOOKED: &str =
+    "Toutes les salles assez grandes sont déjà réservées sur tout ou partie de ce créneau.";
+
 /// Analyse le corps d'une demande de réservation (schéma `BookingRequest` du contrat,
 /// data-model.md §3) : `INVALID_REQUEST` avec le message du premier champ absent, vide, du
 /// mauvais type ou mal formé, dans l'ordre date, début, fin, participants (FR-012).
@@ -256,6 +305,25 @@ fn parse_slot<'a>(
         .and_then(parse_time)
         .ok_or_else(|| ApiError::invalid_request(MSG_END))?;
     Ok((date, start, end))
+}
+
+/// Analyse les paramètres d'une recherche (specs/005-trouver-salle-libre, FR-004, research.md
+/// S3) : mêmes messages et même ordre que [`parse_booking`]. Le nombre de participants est lu
+/// comme un nombre JSON, ce qui garde la frontière de la réservation entre illisible (`abc`,
+/// vide) et invalide (`0`, `-3`, `2.5`).
+fn parse_search(params: &HashMap<String, String>) -> Result<RoomSearch, ApiError> {
+    let text = |name: &str| params.get(name).map(String::as_str);
+    let (date, start, end) = parse_slot(text)?;
+    let participants = text("participants")
+        .and_then(|p| p.parse::<serde_json::Number>().ok())
+        .map(|n| participants_to_i64(&n))
+        .ok_or_else(|| ApiError::invalid_request(MSG_PARTICIPANTS))?;
+    Ok(RoomSearch {
+        date,
+        start,
+        end,
+        participants,
+    })
 }
 
 /// Convertit le nombre JSON de participants (data-model.md §3, research.md R8) : tout nombre
@@ -297,6 +365,17 @@ impl From<&Room> for RoomDto {
             capacity: room.capacity,
         }
     }
+}
+
+/// Résultat d'une recherche de salle libre (schéma `AvailableRooms` du contrat,
+/// specs/005-trouver-salle-libre, FR-003, FR-005, data-model.md `AvailableRoomsDto`).
+#[derive(Debug, Serialize)]
+pub struct AvailableRoomsDto {
+    /// Salles libres et assez grandes, par capacité croissante (`AvailableRoomsDto.rooms`).
+    pub rooms: Vec<RoomDto>,
+    /// Présent si et seulement si `rooms` est vide (`AvailableRoomsDto.message`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// Réservation renvoyée au client (schéma `Reservation` du contrat).
