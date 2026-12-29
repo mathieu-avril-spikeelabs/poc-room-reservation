@@ -99,7 +99,7 @@ stories.
 
 ### Domaine : implémentation
 
-- [ ] T010 Écrire dans `backend/src/domain.rs` `RoomSearch`, `RoomSearchOutcome` et la fonction pure `find_available_rooms`, selon l'algorithme de data-model.md §1 : `validate_booking` appelée **sans la modifier** pour chaque salle, tri stable. Champs : data-model.md `RoomSearch.date`, `RoomSearch.start`, `RoomSearch.end`, `RoomSearch.participants` ; variantes data-model.md `RoomSearchOutcome.Available`, `RoomSearchOutcome.NoRoomLargeEnough.largest_capacity`, `RoomSearchOutcome.AllLargeEnoughBooked`. Constater `cargo test --locked --lib` vert (FR-002 à FR-005, S2)
+- [X] T010 Écrire dans `backend/src/domain.rs` `RoomSearch`, `RoomSearchOutcome` et la fonction pure `find_available_rooms`, selon l'algorithme de data-model.md §1 : `validate_booking` appelée **sans la modifier** pour chaque salle, tri stable. Champs : data-model.md `RoomSearch.date`, `RoomSearch.start`, `RoomSearch.end`, `RoomSearch.participants` ; variantes data-model.md `RoomSearchOutcome.Available`, `RoomSearchOutcome.NoRoomLargeEnough.largest_capacity`, `RoomSearchOutcome.AllLargeEnoughBooked`. Constater `cargo test --locked --lib` vert (FR-002 à FR-005, S2)
 
 ### API : tests
 
