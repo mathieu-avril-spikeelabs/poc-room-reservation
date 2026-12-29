@@ -21,8 +21,8 @@ Application de réservation de salles développée en Spec-Driven Development av
 Toutes les commandes se lancent depuis la racine du dépôt.
 - Référence avant toute PR : `./check.sh` (constitution, principe V). Il lance le formatage, le lint et les tests de chaque partie, s'arrête à la première erreur, et c'est exactement ce que lance la CI.
 - Ne pas renommer le job CI « Vérification (fmt, clippy, tests) » de `.github/workflows/ci.yml` : ce nom est le check exigé par le ruleset protection-main de GitHub ; le changer bloque toutes les PR.
-- Back-end, commandes ciblées : `cargo test --locked`, `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`.
-- Front-end : `frontend/package.json` DOIT fournir un script `check` qui enchaîne formatage, lint, typage et tests sans réseau (`biome ci . && tsc --noEmit && vitest run`) ; `./check.sh` l'appelle avec `npm ci && npm run check`. Commandes ciblées : `cd frontend && npm ci && npm run check`, et `cd frontend && npx vitest run -t f003` pour les seuls tests de 003.
+- Back-end, commandes ciblées : `cargo test --locked`, `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, et `cargo test --locked f005` pour les seuls tests de 005.
+- Front-end : `frontend/package.json` DOIT fournir un script `check` qui enchaîne formatage, lint, typage et tests sans réseau (`biome ci . && tsc --noEmit && vitest run`) ; `./check.sh` l'appelle avec `npm ci && npm run check`. Commandes ciblées : `cd frontend && npm ci && npm run check`, et `cd frontend && npx vitest run -t f003` pour les seuls tests de 003, `cd frontend && npx vitest run -t f005` pour ceux de 005.
 
 ## Essai réel
 Avant d'ouvrir une PR qui modifie le comportement, lancer l'application et vérifier à la main les scénarios touchés, y compris au moins une requête invalide, puis vérifier que l'application répond toujours après chaque refus.

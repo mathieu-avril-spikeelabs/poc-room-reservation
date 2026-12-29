@@ -1,7 +1,9 @@
 # Front-end — Interface web de réservation de salles
 
 Interface web en TypeScript + React, servie par Vite en développement
-([`specs/003-booking-web-ui/`](../specs/003-booking-web-ui/)). Elle ne contient aucune règle
+([`specs/003-booking-web-ui/`](../specs/003-booking-web-ui/)) : vue de la journée d'une salle,
+réservation, annulation, et recherche d'une salle libre
+([`specs/005-trouver-salle-libre/`](../specs/005-trouver-salle-libre/)). Elle ne contient aucune règle
 métier : toutes les décisions viennent de l'API ([`contracts/openapi.yaml`](../contracts/openapi.yaml),
 version `1.3.0`).
 
@@ -36,12 +38,14 @@ npm run check   # biome ci . && tsc --noEmit && vitest run
 
 Les tests sont placés à côté du code (`src/*.test.ts(x)`) et s'exécutent dans jsdom, sans
 navigateur ni réseau : l'API et la date du jour sont injectées dans `App` (simulées en test).
-Chaque fichier de test enveloppe ses tests dans un bloc `describe("f003 — <fichier>", …)` ;
-une fonctionnalité future ajoutera son propre bloc `describe("f00N — …")`. Pour ne lancer que
-les tests de 003 :
+Chaque fichier de test regroupe ses tests par fonctionnalité, dans un bloc
+`describe("f003 — <fichier>", …)` ou `describe("f005 — <fichier>", …)` ; une fonctionnalité
+future ajoutera son propre bloc `describe("f00N — …")`. Pour ne lancer que les tests d'une
+fonctionnalité :
 
 ```sh
-npx vitest run -t f003
+npx vitest run -t f003   # interface web (003)
+npx vitest run -t f005   # recherche d'une salle libre (005)
 ```
 
 ## Essai réel
@@ -54,4 +58,6 @@ l'API et le serveur Vite étant lancés, l'essai est réparti en deux rôles
   avec `<div id="root">`, `curl http://127.0.0.1:5173/api/rooms`, requêtes valides et invalides
   via `/api` —, puis arrêt de tous les processus lancés ;
 - **relecteur humain** : parcours dans un navigateur des 17 scénarios de
-  [`quickstart.md` §4](../specs/003-booking-web-ui/quickstart.md) sur la PR finale `sdd:done`.
+  [`quickstart.md` §4](../specs/003-booking-web-ui/quickstart.md) sur la PR finale `sdd:done` ;
+  pour la recherche, les 14 étapes de
+  [`quickstart.md` §3 de 005](../specs/005-trouver-salle-libre/quickstart.md).
