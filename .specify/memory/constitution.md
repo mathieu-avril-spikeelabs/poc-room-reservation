@@ -12,11 +12,13 @@ La documentation et la présente constitution sont rédigées en français.
   par un besoin que la bibliothèque standard ne couvre pas raisonnablement.
 - Aucune couche, abstraction ou architecture ne DOIT être introduite « au cas où » (YAGNI) :
   seul ce qu'exige une exigence de la spec en cours est construit.
-- Le travail avance une fonctionnalité livrable à la fois : une fonctionnalité DOIT être
-  terminée (spec, tests, code, documentation) avant d'en commencer une autre.
+- Plusieurs fonctionnalités PEUVENT avancer en parallèle. Chaque PR NE DOIT concerner qu'une
+  seule fonctionnalité, et main DOIT rester livrable après chaque fusion, quel que soit
+  l'ordre dans lequel les fonctionnalités sont fusionnées.
 
 **Justification** : un POC pédagogique doit rester lisible de bout en bout ; chaque élément
-superflu augmente le coût de compréhension sans valeur d'apprentissage.
+superflu augmente le coût de compréhension sans valeur d'apprentissage. Le POC sert aussi à
+apprendre à faire travailler plusieurs agents en parallèle sur un même dépôt.
 
 ### II. Tests obligatoires, écrits avant le code (NON NÉGOCIABLE)
 
@@ -112,4 +114,4 @@ quelle que soit la partie modifiée.
   (tests), III (spec à jour) et IV (traçabilité) ; toute dérogation DOIT être justifiée par
   écrit dans le plan de la fonctionnalité.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-17
+**Version**: 1.2.0 | **Ratified**: 2026-12-14 | **Last Amended**: 2026-12-29
