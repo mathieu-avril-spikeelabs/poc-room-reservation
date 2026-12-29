@@ -127,6 +127,29 @@ export function App({ api, today }: AppProps) {
     };
   }, [api, searching]);
 
+  // Passage à `search.pending = book` : un seul appel `api.book` pour la salle proposée, avec les
+  // critères de la recherche affichée (005, FR-008). La journée est relue après
+  // `foundRoomAccepted` (005, FR-009).
+  const foundRoom = search.pending?.action === "book" ? search.pending.room : null;
+  useEffect(() => {
+    if (foundRoom === null) return;
+    const { form } = latest.current.search;
+    let active = true;
+    api
+      .book(foundRoom, { ...form, participants: toParticipants(form.participants) })
+      .then((result) => {
+        if (!active) return;
+        if (result.kind === "ok")
+          dispatch({ type: "foundRoomAccepted", reservation: result.value });
+        else if (result.kind === "refused")
+          dispatch({ type: "foundRoomRefused", message: result.message });
+        else dispatch({ type: "foundRoomUnreachable" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, foundRoom]);
+
   // FR-013, plan.md P3 et 005, FR-012 : tous les contrôles des deux zones sont désactivés tant
   // qu'une demande est en cours, d'où qu'elle vienne.
   const busy = isBusy(app);
@@ -179,6 +202,7 @@ export function App({ api, today }: AppProps) {
             disabled={busy}
             onField={(field, value) => dispatch({ type: "searchFieldChanged", field, value })}
             onSubmit={() => dispatch({ type: "searchSubmitted" })}
+            onBook={(room) => dispatch({ type: "foundRoomSubmitted", room })}
           />
         </div>
       ) : state.rooms.status === "loading" ? (

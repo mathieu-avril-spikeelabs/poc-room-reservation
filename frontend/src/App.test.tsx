@@ -819,9 +819,7 @@ describe("f005 — App", () => {
 
   /** Zone de recherche, pour vérifier l'emplacement d'un message (contracts/ui.md §2). */
   function searchZone(): HTMLElement {
-    const zone = screen.getByRole("form", { name: ZONE }).closest("section");
-    if (zone === null) throw new Error("zone de recherche introuvable");
-    return zone;
+    return screen.getByRole("form", { name: ZONE }).closest("section") as HTMLElement;
   }
 
   /** Borée réservée depuis la recherche de US2-1. */

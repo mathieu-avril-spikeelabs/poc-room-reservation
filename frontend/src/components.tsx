@@ -4,7 +4,12 @@
  */
 import { useEffect, useRef } from "react";
 import type { AvailableRooms, Reservation, Room } from "./api";
-import { formatBooked, formatCancelled, SEARCH_UNREACHABLE } from "./messages";
+import {
+  formatBooked,
+  formatCancelled,
+  formatFoundRoomUnreachable,
+  SEARCH_UNREACHABLE,
+} from "./messages";
 import type { SearchField, SearchMessage, SearchState } from "./search";
 import { halfHourSlots, toParticipants } from "./slots";
 import type {
@@ -307,13 +312,15 @@ type RoomSearchProps = {
   disabled: boolean;
   onField: (field: SearchField, value: string) => void;
   onSubmit: () => void;
+  /** « Réserver » une salle proposée, sans étape de confirmation (005, FR-008). */
+  onBook: (room: string) => void;
 };
 
 /**
  * Zone « Trouver une salle libre » (005, FR-006, contracts/ui.md §1 de 005). Aucune validation :
  * les critères sont transmis tels quels, le système décide (FR-010 de 003).
  */
-export function RoomSearch({ search, disabled, onField, onSubmit }: RoomSearchProps) {
+export function RoomSearch({ search, disabled, onField, onSubmit, onBook }: RoomSearchProps) {
   const { form, result, pending, message } = search;
   return (
     <section>
@@ -369,22 +376,45 @@ export function RoomSearch({ search, disabled, onField, onSubmit }: RoomSearchPr
           {pending?.action === "search" ? "Recherche en cours…" : "Rechercher"}
         </button>
       </form>
-      {message !== null && <div role="alert">{searchMessageText(message)}</div>}
-      {result !== null && <SearchResult form={form} result={result} />}
+      {message !== null && <div role="alert">{searchMessageText(message, form.date)}</div>}
+      {result !== null && (
+        <SearchResult
+          form={form}
+          result={result}
+          bookingRoom={pending?.action === "book" ? pending.room : null}
+          disabled={disabled}
+          onBook={onBook}
+        />
+      )}
     </section>
   );
 }
 
-/** Motif du système tel quel (005, FR-011) ou indisponibilité (005, FR-012). */
-function searchMessageText(message: SearchMessage): string {
-  return message.kind === "refused" ? message.message : SEARCH_UNREACHABLE;
+/**
+ * Motif du système tel quel (005, FR-011) ou indisponibilité (005, FR-012). `date` est celle de la
+ * demande : tout changement de critère retire le message.
+ */
+function searchMessageText(message: SearchMessage, date: string): string {
+  if (message.kind === "refused") return message.message;
+  return message.action === "search"
+    ? SEARCH_UNREACHABLE
+    : formatFoundRoomUnreachable(message.room, date);
 }
+
+type SearchResultProps = {
+  form: SearchState["form"];
+  result: AvailableRooms;
+  /** Salle dont la réservation est en cours (005, FR-012). */
+  bookingRoom: string | null;
+  disabled: boolean;
+  onBook: (room: string) => void;
+};
 
 /**
  * Résultat tel que fourni, ni trié ni filtré (005, FR-007). `form` contient les critères de la
  * recherche affichée : toute modification retire le résultat (data-model.md §3, invariants).
  */
-function SearchResult({ form, result }: { form: SearchState["form"]; result: AvailableRooms }) {
+function SearchResult({ form, result, bookingRoom, disabled, onBook }: SearchResultProps) {
   return (
     <>
       <h3>
@@ -394,20 +424,21 @@ function SearchResult({ form, result }: { form: SearchState["form"]; result: Ava
       {result.rooms.length === 0 ? (
         <p role="status">{result.message}</p>
       ) : (
-        <>
-          <ul>
-            {result.rooms.map((r) => (
-              <li key={r.name}>
-                {r.name} ({r.capacity} places)
-              </li>
-            ))}
-          </ul>
-          {/* Provisoire : retiré avec l'arrivée du bouton « Réserver » (005, T042). */}
-          <p>
-            La réservation directe d'une salle proposée arrivera dans une prochaine version. En
-            attendant, utilisez « Nouvelle réservation » pour réserver la salle de votre choix.
-          </p>
-        </>
+        <ul>
+          {result.rooms.map((r) => (
+            <li key={r.name}>
+              {r.name} ({r.capacity} places){" "}
+              <button
+                type="button"
+                aria-label={r.name === bookingRoom ? undefined : `Réserver la salle ${r.name}`}
+                disabled={disabled}
+                onClick={() => onBook(r.name)}
+              >
+                {r.name === bookingRoom ? "Réservation en cours…" : "Réserver"}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </>
   );
