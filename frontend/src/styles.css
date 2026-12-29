@@ -7,7 +7,19 @@ body {
 }
 
 main {
-  max-width: 48rem;
+  max-width: 72rem;
   margin: 0 auto;
   padding: 1rem;
+}
+
+/* 005 : vue de la journée et recherche côte à côte sur écran large, l'une sous l'autre sinon. */
+.zones {
+  display: grid;
+  gap: 1rem 2rem;
+}
+
+@media (min-width: 60rem) {
+  .zones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
