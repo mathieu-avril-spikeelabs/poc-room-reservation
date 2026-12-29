@@ -1,0 +1,52 @@
+src/App.test.tsx > f003 — App > CL4, FR-010, W7 : champ vide transmis tel quel
+src/App.test.tsx > f003 — App > CL7, FR-011 : vue non mise à jour après une réservation acceptée
+src/App.test.tsx > f003 — App > CL9, W6 : délai de 10 s dépassé
+src/App.test.tsx > f003 — App > FR-011, SC-005 : annulation injoignable
+src/App.test.tsx > f003 — App > FR-013, CL3, P3 : une seule demande, contrôles désactivés pendant la demande
+src/App.test.tsx > f003 — App > FR-014 : libellés visibles, éléments natifs
+src/App.test.tsx > f003 — App > FR-014 : titre « Réservation de salles » et rendu sans erreur
+src/App.test.tsx > f003 — App > P1, FR-010 : journée refusée (date vidée), motif affiché
+src/App.test.tsx > f003 — App > US1-1, US1-2 : salles dans l'ordre, Atlas et le jour même présélectionnés
+src/App.test.tsx > f003 — App > US1-3 : trois réservations dans l'ordre fourni
+src/App.test.tsx > f003 — App > US1-4, CL1 : « Chargement… » puis journée vide explicite
+src/App.test.tsx > f003 — App > US1-5, CL2 : changement de salle, réponse d'Atlas tardive ignorée
+src/App.test.tsx > f003 — App > US1-6, CL11 : une autre date affiche ses réservations, même terminées
+src/App.test.tsx > f003 — App > US2-1, US2-2, SC-003 : réservation acceptée, confirmation et vue relue
+src/App.test.tsx > f003 — App > US2-3, FR-006 : la salle et la date affichées sont envoyées, participants convertis
+src/App.test.tsx > f003 — App > US3-1, US3-2, FR-007, W8 : confirmation puis renoncement, aucun appel
+src/App.test.tsx > f003 — App > US3-3, US3-4, SC-003 : annulation acceptée, confirmation et vue relue
+src/App.test.tsx > f003 — App > US4-1, FR-009, SC-004 : refus affiché tel quel, saisie et vue conservées
+src/App.test.tsx > f003 — App > US4-10, FR-012 : la confirmation remplace le refus
+src/App.test.tsx > f003 — App > US4-2, US4-4, US4-5, CL5, CL6, CL11 : chaque refus affiché tel quel, rien n'est bloqué
+src/App.test.tsx > f003 — App > US4-3, FR-015, CL5 : heures choisies dans deux listes identiques par 30 minutes
+src/App.test.tsx > f003 — App > US4-6, US4-7, CL8 : refus d'annulation affichés tels quels, ligne conservée
+src/App.test.tsx > f003 — App > US4-8, CL10, SC-005 : réservation injoignable, puis nouvel essai sans ressaisie
+src/App.test.tsx > f003 — App > US4-9, CL10, P4 : salles puis journée injoignables, « Réessayer »
+src/api.test.ts > f003 — api > FR-009 : 4xx avec {code, message} → refused, message intact
+src/api.test.ts > f003 — api > FR-011 : erreur réseau → unreachable, sans promesse rejetée
+src/api.test.ts > f003 — api > FR-011, CL9 : délai de 10 s → unreachable et requête annulée
+src/api.test.ts > f003 — api > P2, SC-005 : 5xx ou corps hors contrat → unreachable
+src/api.test.ts > f003 — api > W2, W7 : URL et corps des quatre opérations
+src/api.test.ts > f003 — api > W6 : 2xx avec un corps du contrat → ok
+src/messages.test.ts > f003 — messages > FR-008 : formatBooked reprend le texte de contracts/ui.md §3
+src/messages.test.ts > f003 — messages > FR-008, US3-3 : formatCancelled reprend le texte de contracts/ui.md §3
+src/slots.test.ts > f003 — slots > FR-003 : localDate utilise les composantes locales de la date
+src/slots.test.ts > f003 — slots > FR-010, CL4 : toParticipants convertit un nombre, transmet tout autre texte
+src/slots.test.ts > f003 — slots > FR-015, US4-3 : halfHourSlots donne les 48 heures par pas de 30 minutes
+src/state.test.ts > f003 — state > CL2, FR-004 : réponse périmée ignorée
+src/state.test.ts > f003 — state > CL7, FR-011, W9 : vue non mise à jour
+src/state.test.ts > f003 — state > FR-002, US1-2, SC-006 : première salle sélectionnée, journée dans l'ordre fourni
+src/state.test.ts > f003 — state > FR-003, FR-015 : état initial
+src/state.test.ts > f003 — state > FR-008, W9 : réservation acceptée
+src/state.test.ts > f003 — state > FR-009, US4-1 à US4-5 : refus
+src/state.test.ts > f003 — state > FR-011, US4-8 : injoignable
+src/state.test.ts > f003 — state > FR-012, US1-5 : changement de choix efface le message, garde la saisie
+src/state.test.ts > f003 — state > FR-013 : refus ou panne d'annulation : contrôles réactivés
+src/state.test.ts > f003 — state > FR-013 : refus ou panne de réservation : contrôles réactivés
+src/state.test.ts > f003 — state > FR-013, CL3 : demande unique
+src/state.test.ts > f003 — state > US3-1, US3-2, FR-007 : renoncer à annuler
+src/state.test.ts > f003 — state > US3-3, FR-008, W9 : annulation acceptée
+src/state.test.ts > f003 — state > US4-10, FR-012 : refus puis succès
+src/state.test.ts > f003 — state > US4-6, US4-7, SC-005 : refus et panne de l'annulation
+src/state.test.ts > f003 — state > US4-9, P1, P4, SC-005 : consultations refusées ou injoignables
+src/state.test.ts > f003 — state > data-model §3 : reduce est total (aucune exception, un état renvoyé)

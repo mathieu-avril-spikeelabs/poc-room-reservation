@@ -70,8 +70,8 @@ Chaque phase est fusionnée dans `feature/005-trouver-salle-libre` à son point 
 
 **Objectif** : constater que la base est verte et conserver la liste de ses tests.
 
-- [ ] T001 Lancer `./check.sh` sur la branche de la fonctionnalité à jour et constater qu'il passe ; traiter tout échec avant de commencer (constitution, principes II et V)
-- [ ] T002 Enregistrer la liste triée des tests existants dans `specs/005-trouver-salle-libre/verification/tests-reference-backend.txt` (`cargo test --locked -- --list 2>/dev/null | grep ': test$' | LC_ALL=C sort`) et `specs/005-trouver-salle-libre/verification/tests-reference-frontend.txt` (`cd frontend && npx vitest list | LC_ALL=C sort`), sans ligne d'en-tête : T057 les compare à l'état final (SC-006, principe II). À la rédaction de ce fichier : 85 tests back-end, 52 tests front-end
+- [X] T001 Lancer `./check.sh` sur la branche de la fonctionnalité à jour et constater qu'il passe ; traiter tout échec avant de commencer (constitution, principes II et V)
+- [X] T002 Enregistrer la liste triée des tests existants dans `specs/005-trouver-salle-libre/verification/tests-reference-backend.txt` (`cargo test --locked -- --list 2>/dev/null | grep ': test$' | LC_ALL=C sort`) et `specs/005-trouver-salle-libre/verification/tests-reference-frontend.txt` (`cd frontend && npx vitest list | LC_ALL=C sort`), sans ligne d'en-tête : T057 les compare à l'état final (SC-006, principe II). À la rédaction de ce fichier : 85 tests back-end, 52 tests front-end
 
 **Point de contrôle** : base verte, listes de référence versionnées.
 
