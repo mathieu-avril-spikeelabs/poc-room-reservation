@@ -86,7 +86,7 @@ stories.
 
 ### Contrat (première tâche de l'implémentation)
 
-- [ ] T003 Mettre `contracts/openapi.yaml` en version `1.3.0` selon `specs/005-trouver-salle-libre/contracts/api-changes.md` : `info.version`, entrée d'historique, texte ajouté à « Erreurs », opération `GET /available-rooms`, schéma `AvailableRooms`, description de `InvalidRequest` ; rien d'autre ne change ; valider avec `openapi-spec-validator contracts/openapi.yaml`, hors `./check.sh` (FR-001 à FR-005, CLAUDE.md « Contrat d'API »)
+- [X] T003 Mettre `contracts/openapi.yaml` en version `1.3.0` selon `specs/005-trouver-salle-libre/contracts/api-changes.md` : `info.version`, entrée d'historique, texte ajouté à « Erreurs », opération `GET /available-rooms`, schéma `AvailableRooms`, description de `InvalidRequest` ; rien d'autre ne change ; valider avec `openapi-spec-validator contracts/openapi.yaml`, hors `./check.sh` (FR-001 à FR-005, CLAUDE.md « Contrat d'API »)
 
 ### Domaine : tests
 
