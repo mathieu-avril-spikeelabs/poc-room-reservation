@@ -14,9 +14,8 @@
 //! [`validate_cancellation`] (FR-008).
 //!
 //! La modification `PATCH /reservations/{number}` (specs/004-modifier-reservation) suit le même
-//! schéma : analyse des éléments indiqués, puis décision confiée à [`validate_modification`]. Une
-//! modification acceptée est enregistrée ; une demande illisible ou refusée répond encore `501`,
-//! sans rien modifier.
+//! schéma : demande illisible, sans élément à modifier ou sans numéro rejetée en `400` (FR-008),
+//! puis décision confiée à [`validate_modification`] (FR-007).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -35,8 +34,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::domain::{
-    BookingRequest, CancellationRefusal, Refusal, Reservation, ReservationChanges, Room,
-    reservations_for_day, validate_booking, validate_cancellation, validate_modification,
+    BookingRequest, CancellationRefusal, ModificationRefusal, Refusal, Reservation,
+    ReservationChanges, Room, reservations_for_day, validate_booking, validate_cancellation,
+    validate_modification,
 };
 
 /// État partagé de l'application (research.md R7, R9).
@@ -218,15 +218,14 @@ async fn cancel_without_number() -> Response {
     ApiError::invalid_request(MSG_NUMBER).into_response()
 }
 
-/// `PATCH /reservations/{number}` (specs/004-modifier-reservation, FR-001, FR-002, FR-005,
-/// FR-006, FR-009, research.md M1, M5).
+/// `PATCH /reservations/{number}` (specs/004-modifier-reservation, FR-001, FR-002, FR-005 à
+/// FR-009, research.md M1, M3 à M5).
 ///
 /// Aucune authentification (FR-009) : le numéro seul désigne la réservation. En cas
 /// d'acceptation, la réservation résultante remplace l'ancienne sous le même verrou que la
 /// décision, ce qui libère l'ancien créneau (FR-006), et elle est renvoyée en confirmation
-/// (FR-005). `store.last_number` n'est jamais modifié (FR-002).
-///
-/// Une demande illisible ou refusée répond encore `501`, sans rien modifier.
+/// (FR-005). `store.last_number` n'est jamais modifié (FR-002). Une demande illisible (FR-008) ou
+/// refusée (FR-007) ne modifie rien.
 async fn modify_reservation(
     State(state): State<Arc<AppState>>,
     Path(segment): Path<String>,
@@ -235,14 +234,15 @@ async fn modify_reservation(
     // Le corps est analysé avant le numéro : une demande illisible est rejetée comme telle, même
     // pour un numéro inconnu (FR-008, research.md M4).
     let Ok(Json(Value::Object(fields))) = body else {
-        return ApiError::not_implemented().into_response();
+        return ApiError::invalid_request(MSG_UNREADABLE).into_response();
     };
     let changes = match parse_changes(&fields) {
         Ok(changes) => changes,
         Err(error) => return error.into_response(),
     };
+    // Numéro mal écrit : il ne désigne aucune réservation, comme pour l'annulation (FR-007).
     let Some(number) = parse_number(&segment) else {
-        return ApiError::not_implemented().into_response();
+        return ApiError::from(ModificationRefusal::UnknownReservation).into_response();
     };
     let now = (state.now)();
     let mut store = lock_store(&state);
@@ -253,15 +253,16 @@ async fn modify_reservation(
             store.reservations[position] = reservation;
             (StatusCode::OK, Json(dto)).into_response()
         }
-        // Refus : rien n'est modifié (FR-007).
-        Err(_) => ApiError::not_implemented().into_response(),
+        // Refus : rien n'est modifié, le motif prioritaire est renvoyé (FR-007).
+        Err(refusal) => ApiError::from(refusal).into_response(),
     }
 }
 
-/// `PATCH /reservations` et `PATCH /reservations/` (specs/004-modifier-reservation, FR-008) :
-/// demande sans numéro, pas encore prise en charge, répond `501` sans toucher au stockage.
+/// `PATCH /reservations` et `PATCH /reservations/` : demande sans numéro, rejetée en
+/// `400 INVALID_REQUEST` quel que soit son corps, sans toucher au stockage
+/// (specs/004-modifier-reservation, FR-008, research.md M4).
 async fn modify_without_number() -> Response {
-    ApiError::not_implemented().into_response()
+    ApiError::invalid_request(MSG_NUMBER_TO_MODIFY).into_response()
 }
 
 /// Numéro de réservation écrit en décimal canonique (data-model.md §3, research.md N6) :
@@ -283,6 +284,10 @@ const MSG_START: &str = "Choisissez une heure de début.";
 const MSG_END: &str = "Choisissez une heure de fin.";
 const MSG_PARTICIPANTS: &str = "Indiquez le nombre de participants (un nombre entier).";
 const MSG_NUMBER: &str = "Indiquez le numéro de la réservation à annuler.";
+// Messages propres à la modification (FR-008 de 004, research.md M4).
+const MSG_NUMBER_TO_MODIFY: &str = "Indiquez le numéro de la réservation à modifier.";
+const MSG_NOTHING_TO_MODIFY: &str = "Indiquez au moins un élément à modifier : la date, l'heure \
+                                     de début, l'heure de fin ou le nombre de participants.";
 
 /// Analyse le corps d'une demande de réservation (schéma `BookingRequest` du contrat,
 /// data-model.md §3) : `INVALID_REQUEST` avec le message du premier champ absent, vide, du
@@ -315,18 +320,23 @@ fn parse_booking(fields: &Map<String, Value>, room: String) -> Result<BookingReq
 /// specs/004-modifier-reservation, FR-001, FR-008, data-model.md §3, research.md M4).
 ///
 /// Clé absente → `None`, valeur conservée. Clé présente mais vide ou illisible, `null` compris →
-/// erreur : elle n'est jamais traitée comme absente. Les clés inconnues, dont `room`, sont
-/// ignorées ; une demande sans aucun des quatre éléments est une erreur.
+/// `INVALID_REQUEST` avec le message du premier élément en cause, dans l'ordre date, début, fin,
+/// participants : elle n'est jamais traitée comme absente. Les clés inconnues, dont `room`, sont
+/// ignorées ; une demande sans aucun des quatre éléments est aussi rejetée.
 fn parse_changes(fields: &Map<String, Value>) -> Result<ReservationChanges, ApiError> {
-    let date = parse_present(fields, "date", |v| v.as_str().and_then(parse_date))?;
-    let start = parse_present(fields, "start", |v| v.as_str().and_then(parse_time))?;
-    let end = parse_present(fields, "end", |v| v.as_str().and_then(parse_time))?;
-    let participants = parse_present(fields, "participants", |v| match v {
+    let date = parse_present(fields, "date", MSG_DATE, |v| {
+        v.as_str().and_then(parse_date)
+    })?;
+    let start = parse_present(fields, "start", MSG_START, |v| {
+        v.as_str().and_then(parse_time)
+    })?;
+    let end = parse_present(fields, "end", MSG_END, |v| v.as_str().and_then(parse_time))?;
+    let participants = parse_present(fields, "participants", MSG_PARTICIPANTS, |v| match v {
         Value::Number(n) => Some(participants_to_i64(n)),
         _ => None,
     })?;
     if date.is_none() && start.is_none() && end.is_none() && participants.is_none() {
-        return Err(ApiError::not_implemented());
+        return Err(ApiError::invalid_request(MSG_NOTHING_TO_MODIFY));
     }
     Ok(ReservationChanges {
         date,
@@ -336,16 +346,18 @@ fn parse_changes(fields: &Map<String, Value>) -> Result<ReservationChanges, ApiE
     })
 }
 
-/// Lit l'élément `name` d'une demande de modification : `None` si la clé est absente, erreur si
-/// elle est présente et que `parse` ne la lit pas (specs/004-modifier-reservation, FR-008).
+/// Lit l'élément `name` d'une demande de modification : `None` si la clé est absente,
+/// `INVALID_REQUEST` avec `message` si elle est présente et que `parse` ne la lit pas
+/// (specs/004-modifier-reservation, FR-008).
 fn parse_present<T>(
     fields: &Map<String, Value>,
     name: &str,
+    message: &str,
     parse: impl Fn(&Value) -> Option<T>,
 ) -> Result<Option<T>, ApiError> {
     fields
         .get(name)
-        .map(|value| parse(value).ok_or_else(ApiError::not_implemented))
+        .map(|value| parse(value).ok_or_else(|| ApiError::invalid_request(message)))
         .transpose()
 }
 
@@ -486,18 +498,6 @@ impl ApiError {
             message: message.into(),
         }
     }
-
-    /// Modification pas encore prise en charge (specs/004-modifier-reservation) : `501`
-    /// transitoire, hors contrat, supprimé quand l'opération est complète.
-    fn not_implemented() -> Self {
-        Self {
-            status: StatusCode::NOT_IMPLEMENTED,
-            code: "NOT_IMPLEMENTED",
-            message: "Cette demande de modification n'est pas encore prise en charge : rien n'a \
-                      été modifié."
-                .to_string(),
-        }
-    }
 }
 
 impl IntoResponse for ApiError {
@@ -578,6 +578,28 @@ impl From<CancellationRefusal> for ApiError {
                           être annulée."
                     .to_string(),
             },
+        }
+    }
+}
+
+impl From<ModificationRefusal> for ApiError {
+    /// Correspondance motif de refus de modification → statut, code stable et message français
+    /// (specs/004-modifier-reservation, FR-007, research.md M3, exemples de
+    /// `contracts/openapi.yaml`). « Réservation inconnue » a la même réponse que pour
+    /// l'annulation ; les motifs 3 à 8 ont celle d'une nouvelle réservation.
+    fn from(refusal: ModificationRefusal) -> Self {
+        match refusal {
+            ModificationRefusal::UnknownReservation => {
+                CancellationRefusal::UnknownReservation.into()
+            }
+            ModificationRefusal::ReservationEnded => ApiError {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                code: "RESERVATION_ENDED",
+                message: "Réservation terminée : une réservation déjà terminée ne peut plus \
+                          être modifiée."
+                    .to_string(),
+            },
+            ModificationRefusal::Rule(refusal) => refusal.into(),
         }
     }
 }
