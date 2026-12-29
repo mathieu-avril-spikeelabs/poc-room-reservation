@@ -160,7 +160,7 @@ consultation complète avant et après (SC-003).
 - [X] T031 [US2] Dans `backend/src/api.rs`, faire renvoyer à `parse_changes` les erreurs `400 INVALID_REQUEST` du tableau de `data-model.md` §3 (corps illisible, premier élément illisible, aucun élément), avant l'analyse du numéro, et faire répondre `400` à `modify_without_number` ; les messages existants sont réutilisés, les deux nouveaux viennent de `contracts/api-changes.md` (FR-008, M4)
 - [X] T032 [US2] Dans `backend/src/api.rs`, supprimer `ApiError::not_implemented()` et tout `501` ; `grep -rnE "NOT_IMPLEMENTED|not_implemented" backend/src` ne renvoie rien (api-changes.md « Vérification »)
 - [X] T033 [US2] Vert : lancer `cargo test --locked` ; toute la suite passe, 001 à 003 compris (SC-006) — fichiers : `backend/`
-- [ ] T034 [US2] Point de contrôle : `./check.sh` vert ; essai réel avec `TZ=Europe/Paris cargo run` : dérouler les 11 commandes de `quickstart.md` §2 directement sur l'API (`B=http://127.0.0.1:3000`), avec une consultation en `200` et inchangée après chaque refus ; arrêter l'API ; consigner Rouge, Vert et essai dans `specs/004-modifier-reservation/verification/phase-4-us2.md`
+- [X] T034 [US2] Point de contrôle : `./check.sh` vert ; essai réel avec `TZ=Europe/Paris cargo run` : dérouler les 11 commandes de `quickstart.md` §2 directement sur l'API (`B=http://127.0.0.1:3000`), avec une consultation en `200` et inchangée après chaque refus ; arrêter l'API ; consigner Rouge, Vert et essai dans `specs/004-modifier-reservation/verification/phase-4-us2.md`
 
 **Point de contrôle** : l'API de modification est complète et conforme au contrat `1.3.0` ; l'interface
 est inchangée.
