@@ -117,8 +117,8 @@ stories.
 ### Documentation et clôture
 
 - [X] T018 [P] Mettre à jour la version du contrat (`1.3.0`) dans `CLAUDE.md` (section Structure, avec l'ajout de `GET /available-rooms` pour 005), `README.md`, `backend/README.md` et `frontend/README.md`, et décrire `GET /available-rooms` dans les points d'accès de `backend/README.md` : paramètres, résultat vide avec message, refus (FR-001, FR-004, FR-005)
-- [ ] T019 Essai réel de l'API : lancer `TZ=Europe/Paris cargo run`, dérouler les 12 commandes de `specs/005-trouver-salle-libre/quickstart.md` §2 en direct (`B=http://127.0.0.1:3000`), relancer la commande 6 après chaque refus, puis arrêter l'API (FR-001 à FR-005)
-- [ ] T020 Lancer `./check.sh`, puis consigner Rouge (T009, T015), essai réel (T019) et décisions dans `specs/005-trouver-salle-libre/verification/phase-2-fondations.md` (principes II et V)
+- [X] T019 Essai réel de l'API : lancer `TZ=Europe/Paris cargo run`, dérouler les 12 commandes de `specs/005-trouver-salle-libre/quickstart.md` §2 en direct (`B=http://127.0.0.1:3000`), relancer la commande 6 après chaque refus, puis arrêter l'API (FR-001 à FR-005)
+- [X] T020 Lancer `./check.sh`, puis consigner Rouge (T009, T015), essai réel (T019) et décisions dans `specs/005-trouver-salle-libre/verification/phase-2-fondations.md` (principes II et V)
 
 **Point de contrôle** : API complète et utilisable seule ; l'interface n'a pas changé. Fusion.
 
