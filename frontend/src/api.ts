@@ -21,6 +21,12 @@ export type Reservation = {
   participants: number;
 };
 
+/**
+ * Résultat d'une recherche (schéma `AvailableRooms` du contrat, 005) : `message` donne la raison
+ * d'une liste vide.
+ */
+export type AvailableRooms = { rooms: Room[]; message?: string };
+
 /** Corps d'une demande de réservation ; `participants` voir data-model.md §4. */
 export type BookingPayload = {
   date: string;
@@ -35,12 +41,14 @@ export type ApiResult<T> =
   | { kind: "refused"; code: string; message: string }
   | { kind: "unreachable" };
 
-/** Les quatre opérations utilisées par l'interface (injectées dans `App`, research.md W5). */
+/** Les cinq opérations utilisées par l'interface (injectées dans `App`, research.md W5). */
 export interface Api {
   listRooms(): Promise<ApiResult<Room[]>>;
   listDay(room: string, date: string): Promise<ApiResult<Reservation[]>>;
   book(room: string, payload: BookingPayload): Promise<ApiResult<Reservation>>;
   cancel(number: number): Promise<ApiResult<Reservation>>;
+  /** Salles libres et assez grandes pour ces critères (005, FR-001). */
+  searchRooms(criteria: BookingPayload): Promise<ApiResult<AvailableRooms>>;
 }
 
 /** Délai au-delà duquel le système est considéré injoignable (FR-011, clarification). */
@@ -78,6 +86,15 @@ function dayReservations(v: Json): Reservation[] | undefined {
   return isObject(v) && Array.isArray(v.reservations) && v.reservations.every(isReservation)
     ? v.reservations
     : undefined;
+}
+
+/** Une liste vide sans raison est hors contrat : jamais d'absence de salle muette (005, SC-005). */
+function availableRooms(v: Json): AvailableRooms | undefined {
+  if (!isObject(v)) return undefined;
+  const rooms = roomList(v.rooms);
+  if (rooms === undefined) return undefined;
+  if (typeof v.message === "string") return { rooms, message: v.message };
+  return rooms.length > 0 ? { rooms } : undefined;
 }
 
 function reservation(v: Json): Reservation | undefined {
@@ -152,5 +169,9 @@ export function createHttpApi(fetchFn: typeof fetch): Api {
         reservation,
       ),
     cancel: (number) => call(`/api/reservations/${number}`, { method: "DELETE" }, reservation),
+    searchRooms: ({ date, start, end, participants }) => {
+      const query = new URLSearchParams({ date, start, end, participants: String(participants) });
+      return call(`/api/available-rooms?${query}`, { method: "GET" }, availableRooms);
+    },
   };
 }

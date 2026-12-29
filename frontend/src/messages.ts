@@ -1,8 +1,12 @@
 /**
- * Textes des messages d'action produits par l'interface (contracts/ui.md §3).
+ * Textes des messages produits par l'interface (contracts/ui.md §3 de 003, §2 de 005).
  * Les valeurs sont celles de la réservation **renvoyée par le système** (FR-008).
  */
 import type { Reservation } from "./api";
+
+/** Recherche d'une salle libre sans réponse du système (005, FR-012). */
+export const SEARCH_UNREACHABLE =
+  "Le système de réservation est injoignable : la recherche n'a pas pu aboutir. Vous pouvez la relancer.";
 
 /** Détail commun : salle, date, horaires et participants. */
 function details(r: Reservation): string {
