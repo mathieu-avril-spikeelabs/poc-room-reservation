@@ -3,9 +3,10 @@
  * les libellés visibles et rôles ARIA sont ceux du contrat de l'interface (FR-014).
  */
 import { useEffect, useRef } from "react";
-import type { Reservation, Room } from "./api";
-import { formatBooked, formatCancelled } from "./messages";
-import { halfHourSlots } from "./slots";
+import type { AvailableRooms, Reservation, Room } from "./api";
+import { formatBooked, formatCancelled, SEARCH_UNREACHABLE } from "./messages";
+import type { SearchField, SearchMessage, SearchState } from "./search";
+import { halfHourSlots, toParticipants } from "./slots";
 import type {
   ActionMessage as ActionMessageState,
   DayView as DayViewState,
@@ -156,6 +157,8 @@ export function Unavailable({ text, disabled = false, onRetry }: UnavailableProp
 
 type CancelConfirmationProps = {
   reservation: Reservation;
+  /** Toute demande en cours désactive les boutons et `Échap` (005, FR-012, Q3). */
+  disabled: boolean;
   onConfirm: () => void;
   onAbandon: () => void;
 };
@@ -166,6 +169,7 @@ type CancelConfirmationProps = {
  */
 export function CancelConfirmation({
   reservation: r,
+  disabled,
   onConfirm,
   onAbandon,
 }: CancelConfirmationProps) {
@@ -180,16 +184,16 @@ export function CancelConfirmation({
       aria-labelledby="cancel-question"
       className="confirm-cancel"
       onKeyDown={(e) => {
-        if (e.key === "Escape") onAbandon();
+        if (e.key === "Escape" && !disabled) onAbandon();
       }}
     >
       <p id="cancel-question">
         Annuler la réservation n° {r.number} ({r.start}–{r.end}) ?
       </p>
-      <button type="button" onClick={onConfirm}>
+      <button type="button" disabled={disabled} onClick={onConfirm}>
         Confirmer l'annulation
       </button>
-      <button type="button" ref={abandon} onClick={onAbandon}>
+      <button type="button" ref={abandon} disabled={disabled} onClick={onAbandon}>
         Renoncer
       </button>
     </div>
@@ -295,4 +299,116 @@ export function ActionMessage({ message }: { message: ActionMessageState | null 
         </div>
       );
   }
+}
+
+type RoomSearchProps = {
+  search: SearchState;
+  /** Toute demande en cours, d'où qu'elle vienne, désactive la zone (005, FR-012). */
+  disabled: boolean;
+  onField: (field: SearchField, value: string) => void;
+  onSubmit: () => void;
+};
+
+/**
+ * Zone « Trouver une salle libre » (005, FR-006, contracts/ui.md §1 de 005). Aucune validation :
+ * les critères sont transmis tels quels, le système décide (FR-010 de 003).
+ */
+export function RoomSearch({ search, disabled, onField, onSubmit }: RoomSearchProps) {
+  const { form, result, pending, message } = search;
+  return (
+    <section>
+      <form
+        aria-labelledby="search-title"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+      >
+        <h2 id="search-title">Trouver une salle libre</h2>
+        <label>
+          Date de la réunion{" "}
+          <input
+            type="date"
+            value={form.date}
+            disabled={disabled}
+            onChange={(e) => onField("date", e.currentTarget.value)}
+          />
+        </label>
+        <label>
+          Début de la réunion{" "}
+          <select
+            value={form.start}
+            disabled={disabled}
+            onChange={(e) => onField("start", e.currentTarget.value)}
+          >
+            {HOUR_OPTIONS}
+          </select>
+        </label>
+        <label>
+          Fin de la réunion{" "}
+          <select
+            value={form.end}
+            disabled={disabled}
+            onChange={(e) => onField("end", e.currentTarget.value)}
+          >
+            {HOUR_OPTIONS}
+          </select>
+        </label>
+        <label>
+          Participants à la réunion{" "}
+          <input
+            type="text"
+            inputMode="numeric"
+            value={form.participants}
+            disabled={disabled}
+            onChange={(e) => onField("participants", e.currentTarget.value)}
+          />
+        </label>
+        <button type="submit" disabled={disabled}>
+          {pending?.action === "search" ? "Recherche en cours…" : "Rechercher"}
+        </button>
+      </form>
+      {message !== null && <div role="alert">{searchMessageText(message)}</div>}
+      {result !== null && <SearchResult form={form} result={result} />}
+    </section>
+  );
+}
+
+/** Motif du système tel quel (005, FR-011) ou indisponibilité (005, FR-012). */
+function searchMessageText(message: SearchMessage): string {
+  return message.kind === "refused" ? message.message : SEARCH_UNREACHABLE;
+}
+
+/**
+ * Résultat tel que fourni, ni trié ni filtré (005, FR-007). `form` contient les critères de la
+ * recherche affichée : toute modification retire le résultat (data-model.md §3, invariants).
+ */
+function SearchResult({ form, result }: { form: SearchState["form"]; result: AvailableRooms }) {
+  return (
+    <>
+      <h3>
+        Résultat pour le {form.date}, de {form.start} à {form.end},{" "}
+        {toParticipants(form.participants)} participant(s)
+      </h3>
+      {result.rooms.length === 0 ? (
+        <p role="status">{result.message}</p>
+      ) : (
+        <>
+          <ul>
+            {result.rooms.map((r) => (
+              <li key={r.name}>
+                {r.name} ({r.capacity} places)
+              </li>
+            ))}
+          </ul>
+          {/* Provisoire : retiré avec l'arrivée du bouton « Réserver » (005, T042). */}
+          <p>
+            La réservation directe d'une salle proposée arrivera dans une prochaine version. En
+            attendant, utilisez « Nouvelle réservation » pour réserver la salle de votre choix.
+          </p>
+        </>
+      )}
+    </>
+  );
 }
