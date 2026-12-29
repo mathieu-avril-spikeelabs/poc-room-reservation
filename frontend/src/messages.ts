@@ -8,6 +8,11 @@ import type { Reservation } from "./api";
 export const SEARCH_UNREACHABLE =
   "Le système de réservation est injoignable : la recherche n'a pas pu aboutir. Vous pouvez la relancer.";
 
+/** Réservation d'une salle proposée sans réponse du système : résultat inconnu (005, FR-012, CL10). */
+export function formatFoundRoomUnreachable(room: string, date: string): string {
+  return `Le système de réservation est injoignable : la réservation de la salle ${room} n'a pas pu être confirmée. Vérifiez la journée du ${date} pour cette salle avant de réessayer.`;
+}
+
 /** Détail commun : salle, date, horaires et participants. */
 function details(r: Reservation): string {
   return `salle ${r.room}, le ${r.date}, de ${r.start} à ${r.end}, pour ${r.participants} participant(s).`;
