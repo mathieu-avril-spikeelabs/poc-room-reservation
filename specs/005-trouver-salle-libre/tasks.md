@@ -111,7 +111,7 @@ stories.
 
 ### API : implémentation
 
-- [ ] T016 Dans `backend/src/api.rs`, extraire de `parse_booking` la lecture commune de la date et des deux heures, sans changement de comportement (mêmes messages, même ordre) ; constater que les tests existants de `backend/tests/api.rs` restent verts (FR-004, SC-006)
+- [X] T016 Dans `backend/src/api.rs`, extraire de `parse_booking` la lecture commune de la date et des deux heures, sans changement de comportement (mêmes messages, même ordre) ; constater que les tests existants de `backend/tests/api.rs` restent verts (FR-004, SC-006)
 - [ ] T017 Dans `backend/src/api.rs`, ajouter `AvailableRoomsDto` (data-model.md `AvailableRoomsDto.rooms`, `AvailableRoomsDto.message`), le gestionnaire `search_available_rooms` et la route `GET /available-rooms` : lecture par `Query<HashMap<String, String>>` et participants lus comme un nombre JSON puis `participants_to_i64` (S3), horloge lue une fois, verrou pris par `lock_store`, refus convertis par `Refusal` → `ApiError`, messages de data-model.md §2 (FR-001 à FR-005, S1, S4). Constater `cargo test --locked` vert
 
 ### Documentation et clôture

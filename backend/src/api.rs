@@ -226,16 +226,7 @@ const MSG_NUMBER: &str = "Indiquez le numéro de la réservation à annuler.";
 /// data-model.md §3) : `INVALID_REQUEST` avec le message du premier champ absent, vide, du
 /// mauvais type ou mal formé, dans l'ordre date, début, fin, participants (FR-012).
 fn parse_booking(fields: &Map<String, Value>, room: String) -> Result<BookingRequest, ApiError> {
-    let text = |name: &str| fields.get(name).and_then(Value::as_str);
-    let date = text("date")
-        .and_then(parse_date)
-        .ok_or_else(|| ApiError::invalid_request(MSG_DATE))?;
-    let start = text("start")
-        .and_then(parse_time)
-        .ok_or_else(|| ApiError::invalid_request(MSG_START))?;
-    let end = text("end")
-        .and_then(parse_time)
-        .ok_or_else(|| ApiError::invalid_request(MSG_END))?;
+    let (date, start, end) = parse_slot(|name| fields.get(name).and_then(Value::as_str))?;
     let participants = match fields.get("participants") {
         Some(Value::Number(n)) => participants_to_i64(n),
         _ => return Err(ApiError::invalid_request(MSG_PARTICIPANTS)),
@@ -247,6 +238,24 @@ fn parse_booking(fields: &Map<String, Value>, room: String) -> Result<BookingReq
         end,
         participants,
     })
+}
+
+/// Lecture de la date et des deux heures, commune à la réservation et à la recherche
+/// (specs/005-trouver-salle-libre, FR-004) : `text` donne le texte d'un champ, `None` s'il est
+/// absent ou n'est pas du texte ; le premier champ en défaut donne le message.
+fn parse_slot<'a>(
+    text: impl Fn(&str) -> Option<&'a str>,
+) -> Result<(NaiveDate, NaiveTime, NaiveTime), ApiError> {
+    let date = text("date")
+        .and_then(parse_date)
+        .ok_or_else(|| ApiError::invalid_request(MSG_DATE))?;
+    let start = text("start")
+        .and_then(parse_time)
+        .ok_or_else(|| ApiError::invalid_request(MSG_START))?;
+    let end = text("end")
+        .and_then(parse_time)
+        .ok_or_else(|| ApiError::invalid_request(MSG_END))?;
+    Ok((date, start, end))
 }
 
 /// Convertit le nombre JSON de participants (data-model.md §3, research.md R8) : tout nombre
