@@ -209,7 +209,7 @@ défaut : l'échec est consigné, puis corrigé par T051.
 ### Implémentation
 
 - [X] T051 [US3] Corriger dans `frontend/src/search.ts`, `frontend/src/components.tsx` ou `frontend/src/App.tsx` tout défaut révélé par T045 à T049, sans changer la spec ni affaiblir un test ; s'il n'y en a pas, le consigner (FR-005, FR-009, FR-011, FR-012)
-- [ ] T052 [US3] Essai réel : lancer l'API et le serveur Vite, dérouler les commandes 3 et 7 à 12 de `specs/005-trouver-salle-libre/quickstart.md` §2 à travers le proxy, réserver Atlas puis rechercher ce créneau pour 5 (message « déjà réservées ») ; arrêter l'API seule et constater que `/api/available-rooms` répond en `5xx`, donc « injoignable » pour l'interface ; la relancer et refaire la recherche ; arrêter les processus ; lancer `./check.sh` ; consigner Rouge, essai et décisions dans `specs/005-trouver-salle-libre/verification/phase-5-us3.md` (US3-1 à US3-6, US3-8)
+- [X] T052 [US3] Essai réel : lancer l'API et le serveur Vite, dérouler les commandes 3 et 7 à 12 de `specs/005-trouver-salle-libre/quickstart.md` §2 à travers le proxy, réserver Atlas puis rechercher ce créneau pour 5 (message « déjà réservées ») ; arrêter l'API seule et constater que `/api/available-rooms` répond en `5xx`, donc « injoignable » pour l'interface ; la relancer et refaire la recherche ; arrêter les processus ; lancer `./check.sh` ; consigner Rouge, essai et décisions dans `specs/005-trouver-salle-libre/verification/phase-5-us3.md` (US3-1 à US3-6, US3-8)
 
 **Point de contrôle** : toutes les stories sont vérifiées. Fusion.
 
