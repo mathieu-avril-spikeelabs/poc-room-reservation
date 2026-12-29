@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de réservation de salles de réunion (POC)
-  version: 1.2.1
+  version: 1.3.0
   description: |
     Contrat de référence de l'API REST JSON du projet : source unique de vérité pour le
     back-end et le futur front-end. Chaque fonctionnalité qui modifie l'API met à jour ce
@@ -15,6 +15,8 @@ info:
     - 1.2.0 : `003-booking-web-ui` (opération `GET /rooms`, schéma `Room`).
     - 1.2.1 : `003-booking-web-ui`, clarification du 2026-12-28 : messages `INVALID_REQUEST`
       en langage courant, désignant le champ à corriger (statuts et codes inchangés).
+    - 1.3.0 : `005-trouver-salle-libre` (opération `GET /available-rooms`, schéma
+      `AvailableRooms`).
     Sauf mention « de 002 », les références FR/US désignent la spec de 001.
 
     **Conventions**
@@ -42,6 +44,11 @@ info:
     Pour l'annulation, l'ordre est celui de FR-008 de 002 :
     `RESERVATION_NOT_FOUND` > `RESERVATION_ENDED` ; une demande sans numéro
     (`INVALID_REQUEST`, FR-009 de 002) est rejetée avant ces motifs.
+
+    Pour la recherche de salles libres, l'ordre est celui de FR-004 de 005 :
+    `INVALID_SLOT` > `MISALIGNED_TIMES` > `INVALID_PARTICIPANTS` > `SLOT_IN_PAST` ; une
+    recherche illisible (`INVALID_REQUEST`) est rejetée avant ces motifs. L'absence de salle
+    n'est pas une erreur : `200`, liste vide et `message`.
 servers:
   - url: http://127.0.0.1:3000
     description: Serveur local de développement
@@ -70,6 +77,83 @@ paths:
               example:
                 - { name: Atlas, capacity: 8 }
                 - { name: Borée, capacity: 4 }
+  /available-rooms:
+    get:
+      tags: [Salles]
+      operationId: searchAvailableRooms
+      summary: Rechercher les salles libres et assez grandes (FR-001 à FR-005 de 005)
+      description: |
+        Renvoie les salles pour lesquelles la même demande de réservation serait acceptée au
+        même moment (FR-002 de 005). N'enregistre et ne bloque rien.
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Date'
+          example: '2027-01-15'
+        - name: start
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Time'
+          example: '10:00'
+        - name: end
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Time'
+          example: '11:00'
+        - name: participants
+          in: query
+          required: true
+          description: |
+            Nombre de participants, écrit comme un nombre JSON. Un nombre non entier, nul ou
+            négatif produit `INVALID_PARTICIPANTS` (422) ; toute autre valeur produit
+            `INVALID_REQUEST` (400).
+          schema:
+            type: number
+          example: 3
+      responses:
+        '200':
+          description: |
+            Recherche recevable : salles par capacité croissante puis, à capacité égale, dans
+            l'ordre de `GET /rooms`. Si aucune salle ne convient, `rooms` est vide et `message`
+            en donne la raison (FR-005 de 005).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailableRooms'
+              examples:
+                plusieurs:
+                  summary: US1-1
+                  value:
+                    rooms:
+                      - { name: Borée, capacity: 4 }
+                      - { name: Atlas, capacity: 8 }
+                aucuneAssezGrande:
+                  summary: US3-1
+                  value:
+                    rooms: []
+                    message: 'Aucune salle ne peut accueillir 9 personnes : la plus grande en accueille 8.'
+                toutesReservees:
+                  summary: US3-2
+                  value:
+                    rooms: []
+                    message: 'Toutes les salles assez grandes sont déjà réservées sur tout ou partie de ce créneau.'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '422':
+          description: |
+            Recherche lisible mais refusée, un seul motif : `INVALID_SLOT`, `MISALIGNED_TIMES`,
+            `INVALID_PARTICIPANTS` ou `SLOT_IN_PAST`, dans cet ordre (FR-004 de 005).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SLOT_IN_PAST
+                message: 'Créneau dans le passé : le créneau demandé est déjà terminé.'
   /rooms/{roomName}/reservations:
     parameters:
       - $ref: '#/components/parameters/RoomName'
@@ -316,6 +400,10 @@ components:
           nombre entier). » ;
         - corps illisible (pas un objet JSON) : « La demande n'a pas pu être lue. Vérifiez votre
           saisie et réessayez. ».
+
+        La recherche de salles libres (`GET /available-rooms`, FR-004 de 005) suit les mêmes
+        messages et le même ordre pour ses quatre paramètres de requête, absents, vides ou mal
+        formés.
       content:
         application/json:
           schema:
@@ -423,6 +511,18 @@ components:
         message:
           type: string
           description: Présent uniquement si `reservations` est vide (US3-2).
+    AvailableRooms:
+      type: object
+      required: [rooms]
+      properties:
+        rooms:
+          type: array
+          description: Salles libres et assez grandes, par capacité croissante.
+          items:
+            $ref: '#/components/schemas/Room'
+        message:
+          type: string
+          description: Présent si et seulement si `rooms` est vide ; en donne la raison en français.
     Error:
       type: object
       required: [code, message]

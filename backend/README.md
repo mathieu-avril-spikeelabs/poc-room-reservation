@@ -42,6 +42,17 @@ Points d'accès :
 - `GET /rooms` : consulter la liste des salles (`200`, tableau `[{"name", "capacity"}]`, dans
   l'ordre fixé par le système : Atlas puis Borée) ; aucun paramètre, aucune erreur métier
   ([`specs/003-booking-web-ui/`](../specs/003-booking-web-ui/)) ;
+- `GET /available-rooms?date=AAAA-MM-JJ&start=HH:MM&end=HH:MM&participants=N` : rechercher les
+  salles libres sur tout le créneau et assez grandes, sans rien réserver
+  ([`specs/005-trouver-salle-libre/`](../specs/005-trouver-salle-libre/)). Les quatre paramètres
+  sont obligatoires. Réponse `200` : `{"rooms": [{"name", "capacity"}]}`, par capacité croissante ;
+  si aucune salle ne convient, `rooms` est vide et `message` en donne la raison (aucune salle
+  assez grande, ou toutes déjà réservées). Refus possibles, un seul motif renvoyé (le premier
+  applicable) :
+  - `400 INVALID_REQUEST` : paramètre absent, vide ou illisible ; le message désigne le premier
+    champ à corriger ;
+  - `422 INVALID_SLOT`, `422 MISALIGNED_TIMES`, `422 INVALID_PARTICIPANTS`, puis
+    `422 SLOT_IN_PAST` : mêmes règles et mêmes messages que pour une réservation ;
 - `POST /rooms/{roomName}/reservations` : réserver une salle (corps JSON `date`, `start`,
   `end`, `participants`). La confirmation (`201`) contient le **numéro de réservation**
   (`number`), entier attribué en ordre croissant, unique toutes salles confondues et jamais
@@ -60,7 +71,7 @@ Points d'accès :
 
 ## Pour aller plus loin
 
-- Contrat de référence de l'API (OpenAPI, version `1.2.1`) :
+- Contrat de référence de l'API (OpenAPI, version `1.3.0`) :
   [`contracts/openapi.yaml`](../contracts/openapi.yaml).
   Les contrats des dossiers `specs/*/contracts/` sont des instantanés historiques.
 - Guides de validation pas à pas, avec les commandes `curl` :
