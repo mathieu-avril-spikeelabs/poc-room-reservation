@@ -3,7 +3,7 @@
 Interface web en TypeScript + React, servie par Vite en développement
 ([`specs/003-booking-web-ui/`](../specs/003-booking-web-ui/)). Elle ne contient aucune règle
 métier : toutes les décisions viennent de l'API ([`contracts/openapi.yaml`](../contracts/openapi.yaml),
-version `1.2.1`).
+version `1.3.0`).
 
 ## Prérequis
 
