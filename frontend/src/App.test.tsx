@@ -769,8 +769,13 @@ describe("f005 — App", () => {
   }
 
   /** Remplit les critères de US1-1, sauf ajustement. */
-  function fillSearch({ start = "10:00", end = "11:00", participants = "3" } = {}) {
-    choose("Date de la réunion", "2027-01-20");
+  function fillSearch({
+    date = "2027-01-20",
+    start = "10:00",
+    end = "11:00",
+    participants = "3",
+  } = {}) {
+    choose("Date de la réunion", date);
     choose("Début de la réunion", start);
     choose("Fin de la réunion", end);
     choose("Participants à la réunion", participants);
@@ -785,14 +790,42 @@ describe("f005 — App", () => {
     });
   }
 
-  /** Salles proposées, dans l'ordre affiché ; `null` si aucune liste n'est affichée. */
+  /** Salles proposées (sans leur bouton), dans l'ordre affiché ; `null` si aucune liste. */
   function foundRooms(): string[] | null {
     const list = screen.queryByRole("list");
     if (list === null) return null;
     return within(list)
       .getAllByRole("listitem")
-      .map((li) => li.textContent ?? "");
+      .map((li) => {
+        const text = li.cloneNode(true) as HTMLElement;
+        for (const button of text.querySelectorAll("button")) button.remove();
+        return text.textContent?.trim() ?? "";
+      });
   }
+
+  const RESERVE_BOREA = "Réserver la salle Borée";
+  const RESERVE_ATLAS = "Réserver la salle Atlas";
+  /** Noms accessibles des boutons « Réserver la salle … ». */
+  const reserveButtons = () =>
+    screen
+      .queryAllByRole("button", { name: /^Réserver la salle / })
+      .map((b) => b.getAttribute("aria-label"));
+
+  async function reserve(name: string) {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name }));
+    });
+  }
+
+  /** Zone de recherche, pour vérifier l'emplacement d'un message (contracts/ui.md §2). */
+  function searchZone(): HTMLElement {
+    const zone = screen.getByRole("form", { name: ZONE }).closest("section");
+    if (zone === null) throw new Error("zone de recherche introuvable");
+    return zone;
+  }
+
+  /** Borée réservée depuis la recherche de US2-1. */
+  const boreaBooked = resa(12, "10:00", "11:00", { room: "Borée", participants: 3 });
 
   const resultHeading = () => screen.queryByRole("heading", { level: 3 });
   const isDisabled = (el: HTMLElement) => (el as HTMLInputElement | HTMLButtonElement).disabled;
@@ -1065,5 +1098,175 @@ describe("f005 — App", () => {
     expect(optionsOf("Début de la réunion")).toEqual(expected);
     choose("Début de la réunion", "14:00");
     expect(optionsOf("Fin de la réunion")).toEqual(expected);
+  });
+
+  it("US2-1, FR-008, SC-003 : « Réserver » envoie une seule demande, critères exacts, sans confirmation", async () => {
+    const { api, book, searchRooms } = searchApi(
+      () => ({ kind: "ok", value: both }),
+      {},
+      async () => ({ kind: "ok", value: boreaBooked }),
+    );
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch({ date: TODAY, participants: " 3 " });
+    await submitSearch();
+    expect(reserveButtons()).toEqual([RESERVE_BOREA, RESERVE_ATLAS]);
+    const button = screen.getByRole("button", { name: RESERVE_BOREA });
+    expect(button.textContent).toBe("Réserver");
+    expect(screen.queryByText(/prochaine version/)).toBeNull();
+
+    await reserve(RESERVE_BOREA);
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(book).toHaveBeenCalledWith("Borée", {
+      date: TODAY,
+      start: "10:00",
+      end: "11:00",
+      participants: 3,
+    });
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getByText(formatBooked(boreaBooked)).getAttribute("role")).toBe("status");
+    expect(searchRooms).toHaveBeenCalledTimes(1);
+  });
+
+  it("US2-2, US2-3, US2-5, FR-009, FR-012 : vue sur la salle réservée, recherche vidée, puis Atlas seule", async () => {
+    const days: Record<string, Reservation[]> = {};
+    const { api, listDay } = searchApi(
+      () => ({
+        kind: "ok",
+        value: days[`Borée ${TODAY}`] ? { rooms: [{ name: "Atlas", capacity: 8 }] } : both,
+      }),
+      days,
+      async () => {
+        days[`Borée ${TODAY}`] = [boreaBooked];
+        return { kind: "ok", value: boreaBooked };
+      },
+    );
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    choose("Date", "2027-01-20");
+    await screen.findByText(EMPTY_DAY);
+    choose("Heure de début", "14:00");
+    choose("Heure de fin", "15:00");
+    choose("Nombre de participants", "6");
+    fillSearch({ date: TODAY });
+    await submitSearch();
+    await reserve(RESERVE_BOREA);
+
+    expect(screen.getByText(formatBooked(boreaBooked))).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 2, name: `Réservations du ${TODAY} — Borée` }),
+    ).toBeTruthy();
+    expect(DAY_CONTROLS.map(controlValue)).toEqual(["Borée", TODAY, "14:00", "15:00", "6"]);
+    expect(listDay).toHaveBeenLastCalledWith("Borée", TODAY);
+    expect(tableRows().map((r) => r.slice(0, 4))).toEqual([["12", "10:00", "11:00", "3"]]);
+    expect(foundRooms()).toBeNull();
+    expect(resultHeading()).toBeNull();
+    expect(searchValues()).toEqual([TODAY, "", "", ""]);
+
+    fillSearch({ date: TODAY });
+    await submitSearch();
+    expect(foundRooms()).toEqual(["Atlas (8 places)"]);
+    expect(reserveButtons()).toEqual([RESERVE_ATLAS]);
+    expect(screen.queryByText(formatBooked(boreaBooked))).toBeNull();
+  });
+
+  it("US2-4 : un critère modifié retire tout bouton « Réserver la salle … »", async () => {
+    const { api, book } = searchApi(() => ({ kind: "ok", value: both }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch();
+    await submitSearch();
+    choose("Participants à la réunion", "4");
+    expect(reserveButtons()).toEqual([]);
+    expect(book).not.toHaveBeenCalled();
+  });
+
+  it("FR-012 : « Réservation en cours… » sur le seul bouton choisi, contrôles des deux zones désactivés", async () => {
+    let answer: (value: ApiResult<Reservation>) => void = () => {};
+    const { api, book, cancel, searchRooms } = searchApi(
+      () => ({ kind: "ok", value: both }),
+      { [`Atlas ${TODAY}`]: [resa(7, "10:00", "11:00")] },
+      () =>
+        new Promise((r) => {
+          answer = r;
+        }),
+    );
+    renderApp(api);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Annuler la réservation n° 7" }));
+    fillSearch();
+    await submitSearch();
+    await reserve(RESERVE_BOREA);
+
+    const busy = screen.getByRole("button", { name: "Réservation en cours…" });
+    expect(busy.closest("li")?.textContent).toContain("Borée (4 places)");
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Annuler",
+      "Confirmer l'annulation",
+      "Renoncer",
+      "Réserver",
+      "Rechercher",
+      "Réservation en cours…",
+      "Réserver",
+    ]);
+    expect(reserveButtons()).toEqual([RESERVE_ATLAS]);
+    for (const label of [...DAY_CONTROLS, ...SEARCH_CONTROLS]) {
+      expect(isDisabled(screen.getByLabelText(label)), label).toBe(true);
+    }
+    for (const button of screen.getAllByRole("button")) {
+      expect(isDisabled(button), button.textContent ?? "").toBe(true);
+    }
+    fireEvent.click(busy);
+    fireEvent.click(screen.getByRole("button", { name: RESERVE_ATLAS }));
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(searchRooms).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      answer({ kind: "unreachable" });
+    });
+    expect(reserveButtons()).toEqual([RESERVE_BOREA, RESERVE_ATLAS]);
+    for (const el of [
+      ...[...DAY_CONTROLS, ...SEARCH_CONTROLS].map((label) => screen.getByLabelText(label)),
+      ...screen.getAllByRole("button"),
+    ]) {
+      expect(isDisabled(el)).toBe(false);
+    }
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("US3-7, FR-011 : réservation refusée, motif dans la zone de recherche, liste et saisie en place", async () => {
+    const message = "Créneau déjà réservé : une réservation existante chevauche ce créneau.";
+    const { api, book, listDay } = searchApi(
+      () => ({ kind: "ok", value: both }),
+      {},
+      async () => ({ kind: "refused", code: "SLOT_ALREADY_BOOKED", message }),
+    );
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch();
+    await submitSearch();
+    await reserve(RESERVE_BOREA);
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(within(searchZone()).getByRole("alert").textContent).toBe(message);
+    expect(foundRooms()).toEqual(["Borée (4 places)", "Atlas (8 places)"]);
+    expect(reserveButtons()).toEqual([RESERVE_BOREA, RESERVE_ATLAS]);
+    expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
+    expect([controlValue("Salle"), controlValue("Date")]).toEqual(["Atlas", TODAY]);
+    expect(listDay).toHaveBeenCalledTimes(1);
+  });
+
+  it("CL10, FR-012 : réservation injoignable, « non confirmée » avec la salle et la date", async () => {
+    const { api } = searchApi(() => ({ kind: "ok", value: both }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch();
+    await submitSearch();
+    await reserve(RESERVE_BOREA);
+    expect(within(searchZone()).getByRole("alert").textContent).toBe(
+      "Le système de réservation est injoignable : la réservation de la salle Borée n'a pas pu être confirmée. Vérifiez la journée du 2027-01-20 pour cette salle avant de réessayer.",
+    );
+    expect(foundRooms()).toEqual(["Borée (4 places)", "Atlas (8 places)"]);
+    expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
   });
 });

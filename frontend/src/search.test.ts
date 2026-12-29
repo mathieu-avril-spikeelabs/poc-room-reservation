@@ -44,6 +44,19 @@ function app(screen: Partial<ScreenState> = {}, search: Partial<SearchState> = {
 const booking: Partial<ScreenState> = { pending: { action: "book" } };
 const cancelling: Partial<ScreenState> = { pending: { action: "cancel", number: 7 } };
 const searching: Partial<SearchState> = { pending: { action: "search" } };
+const bookingFound: Partial<SearchState> = {
+  result: found,
+  pending: { action: "book", room: "Borée" },
+};
+/** Réponse du système à la réservation de Borée avec `criteria`. */
+const booked: Reservation = {
+  number: 12,
+  room: "Borée",
+  date: "2027-01-20",
+  start: "10:00",
+  end: "11:00",
+  participants: 3,
+};
 const refusedSearch: Partial<SearchState> = { message: { kind: "refused", message: "Refus" } };
 
 describe("f005 — search", () => {
@@ -240,6 +253,142 @@ describe("f005 — search", () => {
         expect(after.screen).toEqual(reduce(before.screen, event));
         expect(after.search).toEqual(before.search);
       }
+    }
+  });
+
+  it("FR-008, FR-012, Q1 : foundRoomSubmitted enregistre la demande, efface les messages des deux zones", () => {
+    const before = app(
+      { message: { kind: "cancelled", reservation } },
+      { result: found, ...refusedSearch },
+    );
+    const after = reduceApp(before, { type: "foundRoomSubmitted", room: "Borée" });
+    expect(after.search).toEqual({
+      ...before.search,
+      pending: { action: "book", room: "Borée" },
+      message: null,
+    });
+    expect(after.screen).toEqual({ ...before.screen, message: null });
+    expect(isBusy(after)).toBe(true);
+  });
+
+  it("FR-008, FR-012 : foundRoomSubmitted ignoré si une zone est occupée ou si la salle n'est pas proposée", () => {
+    // Témoin : la même demande part quand rien n'est occupé et que la salle est proposée.
+    const free = app({}, { result: found });
+    expect(reduceApp(free, { type: "foundRoomSubmitted", room: "Borée" })).not.toEqual(free);
+    const states = [
+      app(booking, { result: found }),
+      app(cancelling, { result: found }),
+      app({}, searching),
+      app({}, { result: found, pending: { action: "book", room: "Atlas" } }),
+      app({}, { result: { rooms: [atlas] } }),
+      app({}, { result: null }),
+    ];
+    for (const state of states) {
+      expect(reduceApp(state, { type: "foundRoomSubmitted", room: "Borée" })).toEqual(state);
+    }
+  });
+
+  it("US2-2, US2-3, FR-009, Q3 : foundRoomAccepted confirme, affiche la journée réservée, vide la recherche sauf la date", () => {
+    // Autre salle et autre date, puis salle et date déjà affichées : journée redemandée.
+    for (const view of [{}, { room: "Borée", date: "2027-01-20" }]) {
+      const before = app({ ...view, confirmCancel: reservation }, bookingFound);
+      const after = reduceApp(before, { type: "foundRoomAccepted", reservation: booked });
+      expect(after.search).toEqual({
+        form: { date: "2027-01-20", start: "", end: "", participants: "" },
+        result: null,
+        pending: null,
+        message: null,
+        bookedNumber: 12,
+      });
+      expect(after.screen).toEqual({
+        ...before.screen,
+        room: "Borée",
+        date: "2027-01-20",
+        day: { status: "loading", afterAction: true },
+        daySeq: before.screen.daySeq + 1,
+        message: { kind: "booked", reservation: booked },
+        confirmCancel: null,
+      });
+      expect(after.screen.form).toEqual({ start: "14:00", end: "15:00", participants: "2" });
+    }
+  });
+
+  it("FR-011, FR-012, CL10 : foundRoomRefused et foundRoomUnreachable gardent critères, résultat et journée", () => {
+    const before = app({}, bookingFound);
+    const refused = reduceApp(before, { type: "foundRoomRefused", message: "Déjà réservé" });
+    expect(refused.search).toEqual({
+      ...before.search,
+      pending: null,
+      message: { kind: "refused", message: "Déjà réservé" },
+    });
+    const down = reduceApp(before, { type: "foundRoomUnreachable" });
+    expect(down.search).toEqual({
+      ...before.search,
+      pending: null,
+      message: { kind: "unreachable", action: "book", room: "Borée" },
+    });
+    for (const after of [refused, down]) {
+      expect(after.search.form).toEqual(criteria);
+      expect(after.search.result).toEqual(found);
+      expect(after.screen).toEqual(before.screen);
+    }
+  });
+
+  it("CL9 : (complément) réponse sans la demande correspondante ignorée", () => {
+    const answers: AppEvent[] = [
+      { type: "foundRoomAccepted", reservation: booked },
+      { type: "foundRoomRefused", message: "Refus" },
+      { type: "foundRoomUnreachable" },
+    ];
+    for (const state of [app({}, { result: found }), app({}, searching)]) {
+      for (const event of answers) expect(reduceApp(state, event)).toEqual(state);
+    }
+    // Témoin : les mêmes réponses comptent pendant la réservation d'une salle proposée.
+    const state = app({}, bookingFound);
+    for (const event of answers) expect(reduceApp(state, event)).not.toEqual(state);
+    const searchAnswers: AppEvent[] = [
+      { type: "searchSucceeded", result: { rooms: [] } },
+      { type: "searchRefused", message: "Refus" },
+      { type: "searchUnreachable" },
+    ];
+    for (const event of searchAnswers) expect(reduceApp(state, event)).toEqual(state);
+  });
+
+  it("FR-012 : actions des deux zones ignorées pendant la réservation d'une salle proposée", () => {
+    const state = reduceApp(app({ confirmCancel: reservation }, { result: found }), {
+      type: "foundRoomSubmitted",
+      room: "Borée",
+    });
+    expect(state.search.pending).toEqual({ action: "book", room: "Borée" });
+    const events: AppEvent[] = [
+      { type: "bookSubmitted" },
+      { type: "cancelRequested", reservation: { ...reservation, number: 8 } },
+      { type: "cancelConfirmed" },
+      { type: "searchFieldChanged", field: "start", value: "09:00" },
+      { type: "searchSubmitted" },
+    ];
+    for (const event of events) expect(reduceApp(state, event)).toEqual(state);
+  });
+
+  it("FR-012 : searchFieldChanged retire la confirmation issue de la recherche, aucun autre message", () => {
+    const change: AppEvent = { type: "searchFieldChanged", field: "start", value: "09:00" };
+    const accepted = reduceApp(app({}, bookingFound), {
+      type: "foundRoomAccepted",
+      reservation: booked,
+    });
+    expect(accepted.screen.message).toEqual({ kind: "booked", reservation: booked });
+    expect(reduceApp(accepted, change).screen).toEqual({ ...accepted.screen, message: null });
+
+    const others: ScreenState["message"][] = [
+      { kind: "booked", reservation },
+      // Même numéro que la réservation issue de la recherche, mais annulation.
+      { kind: "cancelled", reservation: booked },
+      { kind: "refused", message: "Refus" },
+      { kind: "unreachable", action: "cancel" },
+    ];
+    for (const message of others) {
+      const before = app({ message }, { bookedNumber: 12 });
+      expect(reduceApp(before, change).screen).toEqual(before.screen);
     }
   });
 });
