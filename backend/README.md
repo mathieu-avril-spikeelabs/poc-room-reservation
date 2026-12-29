@@ -60,7 +60,7 @@ Points d'accès :
 
 ## Pour aller plus loin
 
-- Contrat de référence de l'API (OpenAPI, version `1.2.1`) :
+- Contrat de référence de l'API (OpenAPI, version `1.3.0`) :
   [`contracts/openapi.yaml`](../contracts/openapi.yaml).
   Les contrats des dossiers `specs/*/contracts/` sont des instantanés historiques.
 - Guides de validation pas à pas, avec les commandes `curl` :

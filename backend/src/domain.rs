@@ -1,5 +1,6 @@
 //! Domaine pur de la réservation de salles (specs/001-room-booking, data-model.md) et de
 //! l'annulation par numéro de réservation (specs/002-booking-cancellation, data-model.md).
+//! Types de la modification d'une réservation : specs/004-modifier-reservation, data-model.md.
 //!
 //! Aucune dépendance HTTP ni lecture d'horloge : le moment de la demande est fourni en
 //! paramètre (research.md R9, R13).
@@ -221,6 +222,42 @@ pub fn validate_cancellation(
         return Err(CancellationRefusal::ReservationEnded);
     }
     Ok(position)
+}
+
+/// Demande de modification analysée (specs/004-modifier-reservation, FR-001, data-model.md
+/// `ReservationChanges`) : `None` signifie que la valeur actuelle est conservée.
+///
+/// La salle n'y figure pas : elle n'est pas modifiable (FR-002 de 004). Au moins un champ est
+/// renseigné ; la couche API le garantit (FR-008 de 004), le domaine n'en dépend pas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReservationChanges {
+    pub date: Option<NaiveDate>,
+    /// Pas forcément alignée.
+    pub start: Option<NaiveTime>,
+    /// Pas forcément postérieure au début résultant.
+    pub end: Option<NaiveTime>,
+    /// Peut être nul ou négatif.
+    pub participants: Option<i64>,
+}
+
+/// Motif de refus d'une demande de modification lisible (specs/004-modifier-reservation,
+/// FR-007, data-model.md `ModificationRefusal`, research.md M3).
+///
+/// Les variantes sont déclarées dans l'ordre de priorité de FR-007 de 004 ; seule la première
+/// règle enfreinte est signalée :
+///
+/// 1. `UnknownReservation` — aucune réservation existante ne porte ce numéro ;
+/// 2. `ReservationEnded` — fin actuelle égale ou antérieure au moment de la demande ;
+/// 3. `Rule` — motifs 3 à 8 : la réservation résultante enfreint une règle de 001, dans
+///    l'ordre de [`validate_booking`].
+///
+/// La demande illisible (FR-008 de 004) n'est **pas** une variante : elle est rejetée par la
+/// couche API avant tout appel au domaine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModificationRefusal {
+    UnknownReservation,
+    ReservationEnded,
+    Rule(Refusal),
 }
 
 #[cfg(test)]
