@@ -1,7 +1,9 @@
 # Front-end — Interface web de réservation de salles
 
 Interface web en TypeScript + React, servie par Vite en développement
-([`specs/003-booking-web-ui/`](../specs/003-booking-web-ui/)). Elle ne contient aucune règle
+([`specs/003-booking-web-ui/`](../specs/003-booking-web-ui/)). Elle permet de consulter la journée
+d'une salle, de réserver, d'annuler et de modifier une réservation affichée
+([`specs/004-modifier-reservation/`](../specs/004-modifier-reservation/)). Elle ne contient aucune règle
 métier : toutes les décisions viennent de l'API ([`contracts/openapi.yaml`](../contracts/openapi.yaml),
 version `1.3.0`).
 
@@ -36,12 +38,13 @@ npm run check   # biome ci . && tsc --noEmit && vitest run
 
 Les tests sont placés à côté du code (`src/*.test.ts(x)`) et s'exécutent dans jsdom, sans
 navigateur ni réseau : l'API et la date du jour sont injectées dans `App` (simulées en test).
-Chaque fichier de test enveloppe ses tests dans un bloc `describe("f003 — <fichier>", …)` ;
-une fonctionnalité future ajoutera son propre bloc `describe("f00N — …")`. Pour ne lancer que
-les tests de 003 :
+Chaque fonctionnalité a son propre bloc `describe` par fichier de test : `f003 — <fichier>` pour
+l'interface de 003, `f004 — <fichier>` pour la modification ; une fonctionnalité future ajoutera
+`f00N — <fichier>`. Pour ne lancer que les tests d'une fonctionnalité :
 
 ```sh
 npx vitest run -t f003
+npx vitest run -t f004
 ```
 
 ## Essai réel
@@ -53,5 +56,7 @@ l'API et le serveur Vite étant lancés, l'essai est réparti en deux rôles
 - **agent** (sans navigateur) : vérification par `curl` à travers le proxy — page servie en `200`
   avec `<div id="root">`, `curl http://127.0.0.1:5173/api/rooms`, requêtes valides et invalides
   via `/api` —, puis arrêt de tous les processus lancés ;
-- **relecteur humain** : parcours dans un navigateur des 17 scénarios de
-  [`quickstart.md` §4](../specs/003-booking-web-ui/quickstart.md) sur la PR finale `sdd:done`.
+- **relecteur humain** : parcours dans un navigateur des scénarios de la fonctionnalité, sur sa
+  branche, après la fusion de la PR `sdd:done` et avant la livraison : les 17 scénarios de
+  [`quickstart.md` §4](../specs/003-booking-web-ui/quickstart.md) pour 003, les 12 scénarios de
+  [`quickstart.md` §3](../specs/004-modifier-reservation/quickstart.md) pour 004.
