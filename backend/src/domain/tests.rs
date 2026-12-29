@@ -624,3 +624,291 @@ mod f002 {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Fonctionnalité 005 : trouver une salle libre (specs/005-trouver-salle-libre)
+// ---------------------------------------------------------------------------
+
+/// Tests de `find_available_rooms`. Sans autre précision, les références FR, US, CL et SC
+/// désignent la spec 005 et l'annexe de son `tasks.md`.
+mod f005 {
+    use super::*;
+
+    fn jour() -> NaiveDate {
+        d(2027, 1, 15)
+    }
+
+    fn recherche(debut: NaiveTime, fin: NaiveTime, participants: i64) -> RoomSearch {
+        RoomSearch {
+            date: jour(),
+            start: debut,
+            end: fin,
+            participants,
+        }
+    }
+
+    /// Recherche parmi Atlas (8) puis Borée (4), à l'horloge par défaut.
+    fn chercher(
+        recherche: &RoomSearch,
+        existantes: &[Reservation],
+    ) -> Result<RoomSearchOutcome, Refusal> {
+        find_available_rooms(recherche, &rooms(), existantes, now_default())
+    }
+
+    /// Résultat attendu : les salles prédéfinies de ces noms, dans cet ordre.
+    fn proposees(noms: &[&str]) -> Result<RoomSearchOutcome, Refusal> {
+        let salles = noms
+            .iter()
+            .map(|nom| {
+                rooms()
+                    .into_iter()
+                    .find(|r| r.name == *nom)
+                    .expect("salle de test connue")
+            })
+            .collect();
+        Ok(RoomSearchOutcome::Available(salles))
+    }
+
+    /// Borée prise le 2027-01-15 de 10:00 à 11:00.
+    fn boree_prise() -> Vec<Reservation> {
+        vec![resa(1, "Borée", jour(), h(10, 0), h(11, 0), 3)]
+    }
+
+    /// US1-1, US1-2, US1-3, FR-002, FR-003 : salles assez grandes (limite inclusive), la plus
+    /// petite en premier.
+    #[test]
+    fn us1_1_a_us1_3_salles_assez_grandes() {
+        for (participants, noms) in [
+            (3, &["Borée", "Atlas"][..]),
+            (5, &["Atlas"][..]),
+            (4, &["Borée", "Atlas"][..]),
+            (8, &["Atlas"][..]),
+        ] {
+            assert_eq!(
+                chercher(&recherche(h(10, 0), h(11, 0), participants), &[]),
+                proposees(noms),
+                "{participants} participants"
+            );
+        }
+    }
+
+    /// US1-4, CL1, FR-002 : un chevauchement partiel, englobant ou inclus écarte la salle.
+    #[test]
+    fn us1_4_cl1_salle_prise_sur_une_partie_du_creneau() {
+        for (debut, fin) in [
+            (h(10, 30), h(11, 30)),
+            (h(9, 30), h(11, 30)),
+            (h(10, 0), h(10, 30)),
+        ] {
+            assert_eq!(
+                chercher(&recherche(debut, fin, 3), &boree_prise()),
+                proposees(&["Atlas"]),
+                "{debut}–{fin}"
+            );
+        }
+    }
+
+    /// US1-5, FR-002 : des créneaux adjacents ne se chevauchent pas.
+    #[test]
+    fn us1_5_creneaux_adjacents() {
+        for (debut, fin) in [(h(11, 0), h(12, 0)), (h(9, 0), h(10, 0))] {
+            assert_eq!(
+                chercher(&recherche(debut, fin, 3), &boree_prise()),
+                proposees(&["Borée", "Atlas"]),
+                "{debut}–{fin}"
+            );
+        }
+    }
+
+    /// CL2, FR-002 : une réservation à une autre date ne compte pas, et celle d'une salle
+    /// n'écarte pas l'autre.
+    #[test]
+    fn cl2_autre_date_ou_autre_salle_sans_effet() {
+        let demande = recherche(h(10, 0), h(11, 0), 3);
+        let autre_date = [
+            resa(1, "Borée", d(2027, 1, 14), h(10, 0), h(11, 0), 3),
+            resa(2, "Atlas", d(2027, 1, 16), h(10, 0), h(11, 0), 3),
+        ];
+        assert_eq!(
+            chercher(&demande, &autre_date),
+            proposees(&["Borée", "Atlas"])
+        );
+        let autre_salle = [resa(1, "Atlas", jour(), h(10, 0), h(11, 0), 3)];
+        assert_eq!(chercher(&demande, &autre_salle), proposees(&["Borée"]));
+    }
+
+    /// FR-003 : capacité croissante quel que soit l'ordre de la liste ; à capacité égale,
+    /// l'ordre de la liste est conservé.
+    #[test]
+    fn fr003_capacite_croissante_puis_ordre_de_la_liste() {
+        let salle = |nom: &str, capacity| Room {
+            name: nom.to_string(),
+            capacity,
+        };
+        let liste = [
+            salle("Zéphyr", 6),
+            salle("Grande", 12),
+            salle("Alizé", 6),
+            salle("Petite", 4),
+            salle("Mistral", 6),
+        ];
+        assert_eq!(
+            find_available_rooms(
+                &recherche(h(10, 0), h(11, 0), 3),
+                &liste,
+                &[],
+                now_default()
+            ),
+            Ok(RoomSearchOutcome::Available(vec![
+                salle("Petite", 4),
+                salle("Zéphyr", 6),
+                salle("Alizé", 6),
+                salle("Mistral", 6),
+                salle("Grande", 12),
+            ]))
+        );
+    }
+
+    /// US3-1, CL3, FR-005 : aucune salle assez grande, même si toutes sont aussi réservées.
+    #[test]
+    fn us3_1_cl3_aucune_salle_assez_grande() {
+        let toutes_prises = [
+            resa(1, "Atlas", jour(), h(10, 0), h(11, 0), 5),
+            resa(2, "Borée", jour(), h(10, 0), h(11, 0), 3),
+        ];
+        for existantes in [&[][..], &toutes_prises[..]] {
+            assert_eq!(
+                chercher(&recherche(h(10, 0), h(11, 0), 9), existantes),
+                Ok(RoomSearchOutcome::NoRoomLargeEnough {
+                    largest_capacity: 8
+                }),
+                "{} réservation(s)",
+                existantes.len()
+            );
+        }
+    }
+
+    /// US3-2, FR-005 : la seule salle assez grande est prise.
+    #[test]
+    fn us3_2_salles_assez_grandes_deja_reservees() {
+        let atlas_prise = [resa(1, "Atlas", jour(), h(10, 0), h(11, 0), 5)];
+        assert_eq!(
+            chercher(&recherche(h(10, 0), h(11, 0), 5), &atlas_prise),
+            Ok(RoomSearchOutcome::AllLargeEnoughBooked)
+        );
+    }
+
+    /// US3-3, US3-4, US3-5, CL5, FR-004 : chacun des quatre motifs, seul.
+    #[test]
+    fn fr004_chaque_refus_seul() {
+        let apres_midi = at(jour(), 12, 0);
+        for (debut, fin, participants, motif) in [
+            (h(14, 0), h(13, 0), 3, Refusal::InvalidSlot),
+            (h(14, 0), h(14, 0), 3, Refusal::InvalidSlot),
+            (h(14, 15), h(15, 0), 3, Refusal::MisalignedTimes),
+            (h(14, 0), h(14, 45), 3, Refusal::MisalignedTimes),
+            (h(14, 0), h(15, 0), 0, Refusal::InvalidParticipants),
+            (h(14, 0), h(15, 0), -3, Refusal::InvalidParticipants),
+            (h(9, 0), h(10, 0), 3, Refusal::SlotInPast),
+        ] {
+            let demande = recherche(debut, fin, participants);
+            assert_eq!(
+                find_available_rooms(&demande, &rooms(), &[], apres_midi),
+                Err(motif),
+                "{demande:?}"
+            );
+        }
+    }
+
+    /// CL4, FR-004 : quand deux motifs voisins s'appliquent, le premier dans l'ordre est donné ;
+    /// un refus l'emporte sur l'absence de salle.
+    #[test]
+    fn cl4_priorite_des_refus() {
+        let apres_midi = at(jour(), 12, 0);
+        for (debut, fin, participants, motif) in [
+            // Créneau invalide avant horaires non alignés, puis avant participants invalides.
+            (h(14, 15), h(13, 0), 3, Refusal::InvalidSlot),
+            (h(14, 0), h(13, 0), 0, Refusal::InvalidSlot),
+            // Horaires non alignés avant participants invalides.
+            (h(14, 15), h(15, 0), 0, Refusal::MisalignedTimes),
+            // Participants invalides avant créneau passé.
+            (h(9, 0), h(10, 0), 0, Refusal::InvalidParticipants),
+            // Créneau passé avant l'absence de salle assez grande.
+            (h(9, 0), h(10, 0), 9, Refusal::SlotInPast),
+        ] {
+            let demande = recherche(debut, fin, participants);
+            assert_eq!(
+                find_available_rooms(&demande, &rooms(), &[], apres_midi),
+                Err(motif),
+                "{demande:?}"
+            );
+        }
+    }
+
+    /// US3-5, FR-004 : à 10:12, un créneau terminé est refusé et un créneau en cours accepté ;
+    /// une fin égale au moment de la recherche vaut créneau terminé.
+    #[test]
+    fn us3_5_creneau_passe_ou_en_cours() {
+        let a_10h12 = at(jour(), 10, 12);
+        assert_eq!(
+            find_available_rooms(&recherche(h(9, 0), h(10, 0), 3), &rooms(), &[], a_10h12),
+            Err(Refusal::SlotInPast)
+        );
+        assert_eq!(
+            find_available_rooms(&recherche(h(10, 0), h(10, 30), 3), &rooms(), &[], a_10h12),
+            proposees(&["Borée", "Atlas"])
+        );
+        assert_eq!(
+            find_available_rooms(
+                &recherche(h(9, 0), h(10, 0), 3),
+                &rooms(),
+                &[],
+                at(jour(), 10, 0)
+            ),
+            Err(Refusal::SlotInPast)
+        );
+    }
+
+    /// SC-002, FR-002 : sur une grille de créneaux et de participants, les salles proposées sont
+    /// exactement celles pour lesquelles la même demande de réservation serait acceptée.
+    #[test]
+    fn sc002_equivalence_avec_la_reservation() {
+        let existantes = [
+            resa(1, "Atlas", jour(), h(10, 0), h(11, 0), 5),
+            resa(2, "Borée", jour(), h(10, 30), h(12, 0), 3),
+        ];
+        let now = at(jour(), 9, 10);
+        // De 08:00 à 13:00 par quart d'heure : créneaux alignés ou non, inversés, passés.
+        let heures: Vec<NaiveTime> = (0..=20).map(|q| h(8 + q / 4, q % 4 * 15)).collect();
+        // Nombre de cas rencontrés à 0, 1 et 2 salles proposées.
+        let mut cas = [0usize; 3];
+        for &debut in &heures {
+            for &fin in &heures {
+                for participants in -1..=9 {
+                    let demande = recherche(debut, fin, participants);
+                    let mut trouvees: Vec<String> =
+                        match find_available_rooms(&demande, &rooms(), &existantes, now) {
+                            Ok(RoomSearchOutcome::Available(salles)) => {
+                                assert!(!salles.is_empty(), "liste vide sans raison : {demande:?}");
+                                salles.into_iter().map(|r| r.name).collect()
+                            }
+                            _ => vec![],
+                        };
+                    trouvees.sort();
+                    // `rooms()` est déjà dans l'ordre alphabétique.
+                    let reservables: Vec<String> = rooms()
+                        .into_iter()
+                        .map(|r| r.name)
+                        .filter(|nom| {
+                            let reservation = req(nom, jour(), debut, fin, participants);
+                            validate_booking(&reservation, &rooms(), &existantes, now, 3).is_ok()
+                        })
+                        .collect();
+                    assert_eq!(trouvees, reservables, "{demande:?}");
+                    cas[trouvees.len()] += 1;
+                }
+            }
+        }
+        assert!(cas.iter().all(|&n| n > 0), "grille trop pauvre : {cas:?}");
+    }
+}
