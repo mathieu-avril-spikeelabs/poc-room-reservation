@@ -260,5 +260,19 @@ pub enum ModificationRefusal {
     Rule(Refusal),
 }
 
+/// Décide d'une demande de modification (specs/004-modifier-reservation, FR-001 à FR-004, FR-007,
+/// SC-002, data-model.md §2, research.md M2).
+///
+/// Corps provisoire de l'étape Rouge (tasks.md, T017) : aucune réservation n'est trouvée.
+pub fn validate_modification(
+    _number: u64,
+    _changes: &ReservationChanges,
+    _rooms: &[Room],
+    _existing: &[Reservation],
+    _now: NaiveDateTime,
+) -> Result<(usize, Reservation), ModificationRefusal> {
+    Err(ModificationRefusal::UnknownReservation)
+}
+
 #[cfg(test)]
 mod tests;
