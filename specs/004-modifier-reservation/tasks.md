@@ -64,8 +64,8 @@ constatés, son essai réel et ses décisions ; les postes suivants ne lisent qu
 
 **Objectif** : partir d'une base verte et garder la liste des tests qui doivent survivre à 004.
 
-- [ ] T001 Lancer `./check.sh` sur la branche de la fonctionnalité et constater qu'il est vert ; sinon, s'arrêter et signaler (principe V, SC-006) — fichier : `check.sh` (non modifié)
-- [ ] T002 Créer `specs/004-modifier-reservation/verification/tests-reference-avant-004.txt` : date, commit, puis liste complète des tests donnée par `cargo test --locked -- --list` et par `cd frontend && npx vitest list` (SC-006, principe II) ; lu par T062
+- [X] T001 Lancer `./check.sh` sur la branche de la fonctionnalité et constater qu'il est vert ; sinon, s'arrêter et signaler (principe V, SC-006) — fichier : `check.sh` (non modifié)
+- [X] T002 Créer `specs/004-modifier-reservation/verification/tests-reference-avant-004.txt` : date, commit, puis liste complète des tests donnée par `cargo test --locked -- --list` et par `cd frontend && npx vitest list` (SC-006, principe II) ; lu par T062
 
 ---
 
