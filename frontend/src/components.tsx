@@ -4,11 +4,12 @@
  */
 import { useEffect, useRef } from "react";
 import type { Reservation, Room } from "./api";
-import { formatBooked, formatCancelled } from "./messages";
+import { formatBooked, formatCancelled, formatModified } from "./messages";
 import { halfHourSlots } from "./slots";
 import type {
   ActionMessage as ActionMessageState,
   DayView as DayViewState,
+  EditField,
   FormField,
 } from "./state";
 
@@ -56,8 +57,11 @@ type DayViewProps = {
   room: string;
   date: string;
   day: DayViewState;
-  /** Toute demande en cours désactive les boutons d'annulation (FR-013, plan.md P3). */
+  /** Toute demande en cours désactive les boutons des lignes (FR-013, plan.md P3). */
   disabled: boolean;
+  /** Modification déjà ouverte : « Modifier » désactivé, « Annuler » actif (004, FR-010, P1, P2). */
+  editing: boolean;
+  onModify: (reservation: Reservation) => void;
   onCancel: (reservation: Reservation) => void;
   /** « Réessayer » après une journée injoignable (FR-011). */
   onRetry: () => void;
@@ -67,19 +71,26 @@ type DayViewProps = {
  * Journée d'une salle (FR-004, FR-005, contracts/ui.md §1–§2) : réservations dans l'ordre fourni
  * par le système (SC-006), état de chargement distinct de la journée vide.
  */
-export function DayView({ room, date, day, disabled, onCancel, onRetry }: DayViewProps) {
+export function DayView({ room, date, ...content }: DayViewProps) {
   return (
     <section>
       <h2>
         Réservations du {date} — {room}
       </h2>
-      <DayContent day={day} disabled={disabled} onCancel={onCancel} onRetry={onRetry} />
+      <DayContent {...content} />
     </section>
   );
 }
 
 /** Contenu de la journée selon `DayView` : chargement, tableau ou vide, refus, panne (FR-004, FR-005, FR-011, CL1). */
-function DayContent({ day, disabled, onCancel, onRetry }: Omit<DayViewProps, "room" | "date">) {
+function DayContent({
+  day,
+  disabled,
+  editing,
+  onModify,
+  onCancel,
+  onRetry,
+}: Omit<DayViewProps, "room" | "date">) {
   switch (day.status) {
     case "loading":
       return <p role="status">Chargement…</p>;
@@ -106,6 +117,15 @@ function DayContent({ day, disabled, onCancel, onRetry }: Omit<DayViewProps, "ro
                 <td>{r.end}</td>
                 <td>{r.participants}</td>
                 <td>
+                  {/* 004, FR-010 : proposé pour toute réservation affichée, le système décide. */}
+                  <button
+                    type="button"
+                    aria-label={`Modifier la réservation n° ${r.number}`}
+                    disabled={disabled || editing}
+                    onClick={() => onModify(r)}
+                  >
+                    Modifier
+                  </button>{" "}
                   {/* FR-007, CL8 : proposé pour toute réservation affichée, le système décide. */}
                   <button
                     type="button"
@@ -156,6 +176,8 @@ export function Unavailable({ text, disabled = false, onRetry }: UnavailableProp
 
 type CancelConfirmationProps = {
   reservation: Reservation;
+  /** Toute demande en cours désactive le panneau (004, FR-014, contracts/ui.md §2). */
+  disabled: boolean;
   onConfirm: () => void;
   onAbandon: () => void;
 };
@@ -166,6 +188,7 @@ type CancelConfirmationProps = {
  */
 export function CancelConfirmation({
   reservation: r,
+  disabled,
   onConfirm,
   onAbandon,
 }: CancelConfirmationProps) {
@@ -186,10 +209,10 @@ export function CancelConfirmation({
       <p id="cancel-question">
         Annuler la réservation n° {r.number} ({r.start}–{r.end}) ?
       </p>
-      <button type="button" onClick={onConfirm}>
+      <button type="button" disabled={disabled} onClick={onConfirm}>
         Confirmer l'annulation
       </button>
-      <button type="button" ref={abandon} onClick={onAbandon}>
+      <button type="button" ref={abandon} disabled={disabled} onClick={onAbandon}>
         Renoncer
       </button>
     </div>
@@ -218,22 +241,19 @@ const HOUR_OPTIONS = [
   )),
 ];
 
+type SlotFieldsProps = {
+  form: Record<FormField, string>;
+  disabled: boolean;
+  onField: (field: FormField, value: string) => void;
+};
+
 /**
- * Formulaire de réservation de la salle et de la date affichées (FR-006, contracts/ui.md §1).
- * Aucune validation côté client (FR-010) : la saisie est transmise telle quelle, le système décide.
+ * Heures et participants, communs à la réservation et à la modification (004, research.md M7).
  * Les deux listes d'heures sont identiques et jamais filtrées (FR-015, CL5).
  */
-export function BookingForm({ form, busy, disabled, onField, onSubmit }: BookingFormProps) {
+function SlotFields({ form, disabled, onField }: SlotFieldsProps) {
   return (
-    <form
-      aria-labelledby="booking-title"
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSubmit();
-      }}
-    >
-      <h2 id="booking-title">Nouvelle réservation</h2>
+    <>
       <label>
         Heure de début{" "}
         <select
@@ -264,12 +284,104 @@ export function BookingForm({ form, busy, disabled, onField, onSubmit }: Booking
           onChange={(e) => onField("participants", e.currentTarget.value)}
         />
       </label>
+    </>
+  );
+}
+
+/**
+ * Formulaire de réservation de la salle et de la date affichées (FR-006, contracts/ui.md §1).
+ * Aucune validation côté client (FR-010) : la saisie est transmise telle quelle, le système décide.
+ */
+export function BookingForm({ form, busy, disabled, onField, onSubmit }: BookingFormProps) {
+  return (
+    <form
+      aria-labelledby="booking-title"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      <h2 id="booking-title">Nouvelle réservation</h2>
+      <SlotFields form={form} disabled={disabled} onField={onField} />
       <button type="submit" disabled={disabled}>
         {busy ? "Réservation en cours…" : "Réserver"}
       </button>
     </form>
   );
 }
+
+type ModificationFormProps = {
+  reservation: Reservation;
+  form: Record<EditField, string>;
+  /** Enregistrement en cours : libellé « Enregistrement en cours… » (004, FR-014). */
+  busy: boolean;
+  /** Toute demande en cours désactive le formulaire (004, FR-014). */
+  disabled: boolean;
+  onField: (field: EditField, value: string) => void;
+  onSubmit: () => void;
+  onAbandon: () => void;
+};
+
+/**
+ * Modification d'une réservation (004, FR-010 à FR-014, research.md M7, contracts/ui.md §1) :
+ * numéro et salle en texte, focus initial sur « Date ». Aucune validation côté client. `Échap`
+ * n'abandonne pas : cette touche ferme aussi les listes et calendriers natifs.
+ */
+export function ModificationForm({
+  reservation,
+  form,
+  busy,
+  disabled,
+  onField,
+  onSubmit,
+  onAbandon,
+}: ModificationFormProps) {
+  const date = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    date.current?.focus();
+  }, []);
+  return (
+    <form
+      aria-labelledby="modification-title"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      <h2 id="modification-title">
+        Modifier la réservation n° {reservation.number} — salle {reservation.room}
+      </h2>
+      <label>
+        Date{" "}
+        <input
+          type="date"
+          ref={date}
+          value={form.date}
+          disabled={disabled}
+          onChange={(e) => onField("date", e.currentTarget.value)}
+        />
+      </label>
+      <SlotFields form={form} disabled={disabled} onField={onField} />
+      <button type="submit" disabled={disabled}>
+        {busy ? "Enregistrement en cours…" : "Enregistrer"}
+      </button>{" "}
+      <button type="button" disabled={disabled} onClick={onAbandon}>
+        Renoncer à la modification
+      </button>
+    </form>
+  );
+}
+
+/** Indisponibilité par action : résultat non confirmé (FR-011, 004 FR-013, contracts/ui.md §3). */
+const UNREACHABLE_TEXT = {
+  book: "Le système de réservation est injoignable : la réservation n'a pas pu être confirmée. Vérifiez la journée avant de réessayer.",
+  cancel:
+    "Le système de réservation est injoignable : l'annulation n'a pas pu être confirmée. Vérifiez la journée avant de réessayer.",
+  modify:
+    "Le système de réservation est injoignable : la modification n'a pas pu être confirmée. Vérifiez la journée avant de réessayer.",
+};
 
 /**
  * Message de la dernière action, un seul à la fois (FR-008, FR-009, FR-011, FR-012,
@@ -280,6 +392,8 @@ export function ActionMessage({ message }: { message: ActionMessageState | null 
   switch (message.kind) {
     case "booked":
       return <div role="status">{formatBooked(message.reservation)}</div>;
+    case "modified":
+      return <div role="status">{formatModified(message.reservation)}</div>;
     case "cancelled":
       return <div role="status">{formatCancelled(message.reservation)}</div>;
     // FR-009 : motif du système, tel quel.
@@ -287,12 +401,6 @@ export function ActionMessage({ message }: { message: ActionMessageState | null 
       return <div role="alert">{message.message}</div>;
     // FR-011, US4-8 : indisponibilité, distincte de tout refus ; résultat non confirmé.
     case "unreachable":
-      return (
-        <div role="alert">
-          {message.action === "book"
-            ? "Le système de réservation est injoignable : la réservation n'a pas pu être confirmée. Vérifiez la journée avant de réessayer."
-            : "Le système de réservation est injoignable : l'annulation n'a pas pu être confirmée. Vérifiez la journée avant de réessayer."}
-        </div>
-      );
+      return <div role="alert">{UNREACHABLE_TEXT[message.action]}</div>;
   }
 }

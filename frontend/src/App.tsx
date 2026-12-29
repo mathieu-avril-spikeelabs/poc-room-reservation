@@ -5,6 +5,7 @@ import {
   BookingForm,
   CancelConfirmation,
   DayView,
+  ModificationForm,
   RoomDayPicker,
   Unavailable,
 } from "./components";
@@ -58,7 +59,7 @@ export function App({ api, today }: AppProps) {
     };
   }, [api, dayRoom, date, seq]);
 
-  // Dernier état rendu, lu par l'effet de réservation sans le relancer à chaque saisie.
+  // Dernier état rendu, lu par les effets de réservation et de modification sans les relancer à chaque saisie.
   const latest = useRef(state);
   latest.current = state;
 
@@ -106,6 +107,27 @@ export function App({ api, today }: AppProps) {
     };
   }, [api, cancelling]);
 
+  // Passage à `pending = modify` : un seul appel `api.modify`, avec les quatre éléments saisis
+  // (004, FR-011, FR-014, M6). La relecture de la journée part de `modifyAccepted`.
+  const modifying = state.pending?.action === "modify" ? state.pending.number : null;
+  useEffect(() => {
+    const form = latest.current.edit?.form;
+    if (modifying === null || form === undefined) return;
+    let active = true;
+    api
+      .modify(modifying, { ...form, participants: toParticipants(form.participants) })
+      .then((result) => {
+        if (!active) return;
+        if (result.kind === "ok") dispatch({ type: "modifyAccepted", reservation: result.value });
+        else if (result.kind === "refused")
+          dispatch({ type: "modifyRefused", message: result.message });
+        else dispatch({ type: "modifyUnreachable" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, modifying]);
+
   // FR-013, plan.md P3 : tous les contrôles sont désactivés tant qu'une demande est en cours.
   const busy = state.pending !== null;
 
@@ -128,6 +150,8 @@ export function App({ api, today }: AppProps) {
               date={state.date}
               day={state.day}
               disabled={busy}
+              editing={state.edit !== null}
+              onModify={(reservation) => dispatch({ type: "modifyRequested", reservation })}
               onCancel={(reservation) => dispatch({ type: "cancelRequested", reservation })}
               onRetry={() => dispatch({ type: "dayRetry" })}
             />
@@ -135,8 +159,20 @@ export function App({ api, today }: AppProps) {
           {state.confirmCancel !== null && (
             <CancelConfirmation
               reservation={state.confirmCancel}
+              disabled={busy}
               onConfirm={() => dispatch({ type: "cancelConfirmed" })}
               onAbandon={() => dispatch({ type: "cancelAbandoned" })}
+            />
+          )}
+          {state.edit !== null && (
+            <ModificationForm
+              reservation={state.edit.reservation}
+              form={state.edit.form}
+              busy={modifying !== null}
+              disabled={busy}
+              onField={(field, value) => dispatch({ type: "modifyFieldChanged", field, value })}
+              onSubmit={() => dispatch({ type: "modifySubmitted" })}
+              onAbandon={() => dispatch({ type: "modifyAbandoned" })}
             />
           )}
           <ActionMessage message={state.message} />

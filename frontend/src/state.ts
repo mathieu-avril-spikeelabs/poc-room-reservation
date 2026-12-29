@@ -18,11 +18,16 @@ export type DayView =
 export type ActionMessage =
   | { kind: "booked"; reservation: Reservation }
   | { kind: "cancelled"; reservation: Reservation }
-  | { kind: "refused"; message: string }
-  | { kind: "unreachable"; action: "book" | "cancel" };
+  | { kind: "modified"; reservation: Reservation }
+  /** `action` n'est posé que par un refus de modification (004, P3). */
+  | { kind: "refused"; message: string; action?: "modify" }
+  | { kind: "unreachable"; action: "book" | "cancel" | "modify" };
 
 /** Champs du formulaire ; `""` = « non choisi » ou vide (FR-015). */
 export type FormField = "start" | "end" | "participants";
+
+/** Champs de la modification : ceux du formulaire et la date (004, FR-010). */
+export type EditField = "date" | FormField;
 
 /** État complet de l'écran (data-model.md §3 `ScreenState`). */
 export type ScreenState = {
@@ -39,14 +44,16 @@ export type ScreenState = {
   /** Saisie en cours, conservée après tout refus et toute panne (FR-009, FR-011). */
   form: Record<FormField, string>;
   /** Demande en cours (FR-013). */
-  pending: null | { action: "book" } | { action: "cancel"; number: number };
+  pending: null | { action: "book" } | { action: "cancel" | "modify"; number: number };
   /** Réservation dont l'annulation attend confirmation (FR-007). */
   confirmCancel: Reservation | null;
+  /** Modification ouverte, une seule à la fois ; saisie distincte de `form` (004, FR-010, FR-014). */
+  edit: { reservation: Reservation; form: Record<EditField, string> } | null;
   /** Résultat de la dernière action (FR-008, FR-009, FR-011, FR-012). */
   message: ActionMessage | null;
 };
 
-/** Tous les événements de data-model.md §3. */
+/** Tous les événements de data-model.md §3 (003) et §5 (004). */
 export type ScreenEvent =
   | { type: "roomsLoaded"; rooms: Room[] }
   | { type: "roomsUnreachable" }
@@ -67,7 +74,14 @@ export type ScreenEvent =
   | { type: "cancelConfirmed" }
   | { type: "cancelAccepted"; reservation: Reservation }
   | { type: "cancelRefused"; message: string }
-  | { type: "cancelUnreachable" };
+  | { type: "cancelUnreachable" }
+  | { type: "modifyRequested"; reservation: Reservation }
+  | { type: "modifyFieldChanged"; field: EditField; value: string }
+  | { type: "modifyAbandoned" }
+  | { type: "modifySubmitted" }
+  | { type: "modifyAccepted"; reservation: Reservation }
+  | { type: "modifyRefused"; message: string }
+  | { type: "modifyUnreachable" };
 
 /** État à l'ouverture : salles en chargement, aucune salle choisie, date du jour (FR-003). */
 export function initial(today: string): ScreenState {
@@ -80,6 +94,7 @@ export function initial(today: string): ScreenState {
     form: { start: "", end: "", participants: "" },
     pending: null,
     confirmCancel: null,
+    edit: null,
     message: null,
   };
 }
@@ -106,11 +121,24 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
       return state.rooms.status === "unreachable"
         ? { ...state, rooms: { status: "loading" } }
         : state;
-    // FR-004, FR-012, US1-5 : le changement de choix efface le message, garde la saisie.
+    // FR-004, FR-012, US1-5 : le changement de choix efface le message, garde la saisie ;
+    // il abandonne la modification ouverte (004, FR-011).
     case "roomSelected":
-      return requestDay({ ...state, room: event.name, message: null, confirmCancel: null });
+      return requestDay({
+        ...state,
+        room: event.name,
+        message: null,
+        confirmCancel: null,
+        edit: null,
+      });
     case "dateSelected":
-      return requestDay({ ...state, date: event.date, message: null, confirmCancel: null });
+      return requestDay({
+        ...state,
+        date: event.date,
+        message: null,
+        confirmCancel: null,
+        edit: null,
+      });
     // FR-004, SC-006, CL2 : liste affichée dans l'ordre fourni ; réponse périmée ignorée.
     case "dayLoaded":
       return event.seq === state.daySeq
@@ -195,9 +223,81 @@ export function reduce(state: ScreenState, event: ScreenEvent): ScreenState {
       return state.pending?.action === "cancel"
         ? { ...state, pending: null, message: { kind: "unreachable", action: "cancel" } }
         : state;
+    // 004, FR-010, US3-1, P1 : une seule modification ouverte, préremplie ; rien n'est envoyé.
+    case "modifyRequested": {
+      if (state.pending !== null || state.edit !== null) return state;
+      const { date, start, end, participants } = event.reservation;
+      return {
+        ...state,
+        edit: {
+          reservation: event.reservation,
+          form: { date, start, end, participants: String(participants) },
+        },
+        message: null,
+      };
+    }
+    // 004, FR-010, FR-014 : saisie transmise telle quelle, sans validation côté client.
+    case "modifyFieldChanged":
+      return state.edit !== null
+        ? {
+            ...state,
+            edit: {
+              ...state.edit,
+              form: { ...state.edit.form, [event.field]: event.value },
+            },
+          }
+        : state;
+    // 004, FR-011, US3-3, P3 : rien n'est envoyé ; seul le message de cette modification est caduc.
+    case "modifyAbandoned":
+      return state.pending === null
+        ? { ...state, edit: null, message: isModifyFailure(state.message) ? null : state.message }
+        : state;
+    // 004, FR-011, FR-014 : une seule demande à la fois, le message précédent est effacé.
+    case "modifySubmitted":
+      return state.pending === null && state.edit !== null
+        ? {
+            ...state,
+            pending: { action: "modify", number: state.edit.reservation.number },
+            message: null,
+          }
+        : state;
+    // 004, FR-012, US3-2, US3-5 : confirmation, modification fermée, journée relue (salle et date
+    // de la vue conservées).
+    case "modifyAccepted":
+      return state.pending?.action === "modify"
+        ? requestDay(
+            {
+              ...state,
+              pending: null,
+              edit: null,
+              message: { kind: "modified", reservation: event.reservation },
+            },
+            true,
+          )
+        : state;
+    // 004, FR-013, US3-4, US3-6 : la modification reste ouverte, saisie et journée inchangées.
+    case "modifyRefused":
+      return state.pending?.action === "modify"
+        ? {
+            ...state,
+            pending: null,
+            message: { kind: "refused", message: event.message, action: "modify" },
+          }
+        : state;
+    case "modifyUnreachable":
+      return state.pending?.action === "modify"
+        ? { ...state, pending: null, message: { kind: "unreachable", action: "modify" } }
+        : state;
     default:
       return unhandled(event, state);
   }
+}
+
+/** Refus ou indisponibilité d'une modification (004, P3). */
+function isModifyFailure(message: ActionMessage | null): boolean {
+  return (
+    (message?.kind === "refused" || message?.kind === "unreachable") && message.action === "modify"
+  );
 }
 
 /** La demande de journée en cours (ou en échec) suit-elle une action acceptée ? (CL7) */
