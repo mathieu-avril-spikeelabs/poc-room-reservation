@@ -1,7 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { type Api, type ApiResult, createHttpApi, type Reservation, type Room } from "./api";
+import {
+  type Api,
+  type ApiResult,
+  type AvailableRooms,
+  createHttpApi,
+  type Reservation,
+  type Room,
+} from "./api";
 import { formatBooked, formatCancelled } from "./messages";
 
 const TODAY = "2027-01-15";
@@ -36,6 +43,7 @@ function fakeApi(
   bookImpl: Api["book"] = async () => ({ kind: "unreachable" }),
   cancelImpl: Api["cancel"] = async () => ({ kind: "unreachable" }),
   roomsImpl: Api["listRooms"] = async () => ({ kind: "ok", value: rooms }),
+  searchImpl: Api["searchRooms"] = async () => ({ kind: "unreachable" }),
 ) {
   const listDay = vi.fn((room: string, date: string): Promise<DayResult> => {
     const day = days[`${room} ${date}`];
@@ -45,13 +53,15 @@ function fakeApi(
   const book = vi.fn(bookImpl);
   const cancel = vi.fn(cancelImpl);
   const listRooms = vi.fn(roomsImpl);
+  const searchRooms = vi.fn(searchImpl);
   const api: Api = {
     listRooms,
     listDay,
     book,
     cancel,
+    searchRooms,
   };
-  return { api, listDay, book, cancel, listRooms };
+  return { api, listDay, book, cancel, listRooms, searchRooms };
 }
 
 /** Sélectionne une valeur dans une liste ou un champ trouvé par son libellé. */
@@ -714,5 +724,346 @@ describe("f003 — App", () => {
     down.listDay.mockImplementation(async () => ({ kind: "unreachable" }));
     renderApp(down.api);
     expect((await screen.findByRole("button", { name: "Réessayer" })).tagName).toBe("BUTTON");
+  });
+});
+
+describe("f005 — App", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const EMPTY_DAY = "Aucune réservation pour cette salle ce jour-là.";
+  const SEARCH_DOWN =
+    "Le système de réservation est injoignable : la recherche n'a pas pu aboutir. Vous pouvez la relancer.";
+  const ZONE = "Trouver une salle libre";
+  /** Contrôles de saisie des deux zones (contracts/ui.md §1 de 003 et de 005). */
+  const DAY_CONTROLS = [
+    "Salle",
+    "Date",
+    "Heure de début",
+    "Heure de fin",
+    "Nombre de participants",
+  ];
+  const SEARCH_CONTROLS = [
+    "Date de la réunion",
+    "Début de la réunion",
+    "Fin de la réunion",
+    "Participants à la réunion",
+  ];
+  /** Résultat de US1-1. */
+  const both: AvailableRooms = {
+    rooms: [
+      { name: "Borée", capacity: 4 },
+      { name: "Atlas", capacity: 8 },
+    ],
+  };
+
+  /** Api dont la recherche répond `answer()` ; les autres opérations comme `fakeApi`. */
+  function searchApi(
+    answer: () => ApiResult<AvailableRooms> | Promise<ApiResult<AvailableRooms>>,
+    days: Record<string, Reservation[]> = {},
+    bookImpl?: Api["book"],
+    cancelImpl?: Api["cancel"],
+  ) {
+    return fakeApi(days, bookImpl, cancelImpl, undefined, async () => answer());
+  }
+
+  /** Remplit les critères de US1-1, sauf ajustement. */
+  function fillSearch({ start = "10:00", end = "11:00", participants = "3" } = {}) {
+    choose("Date de la réunion", "2027-01-20");
+    choose("Début de la réunion", start);
+    choose("Fin de la réunion", end);
+    choose("Participants à la réunion", participants);
+  }
+
+  /** Critères affichés, dans l'ordre de l'écran. */
+  const searchValues = () => SEARCH_CONTROLS.map(controlValue);
+
+  async function submitSearch() {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Rechercher" }));
+    });
+  }
+
+  /** Salles proposées, dans l'ordre affiché ; `null` si aucune liste n'est affichée. */
+  function foundRooms(): string[] | null {
+    const list = screen.queryByRole("list");
+    if (list === null) return null;
+    return within(list)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent ?? "");
+  }
+
+  const resultHeading = () => screen.queryByRole("heading", { level: 3 });
+  const isDisabled = (el: HTMLElement) => (el as HTMLInputElement | HTMLButtonElement).disabled;
+
+  it("US1-7, FR-006 : à l'ouverture, date du jour, reste vide, ni résultat ni message", async () => {
+    const { api, searchRooms } = searchApi(() => ({ kind: "ok", value: both }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    expect(screen.getByRole("heading", { level: 2, name: ZONE })).toBeTruthy();
+    expect(screen.getByRole("form", { name: ZONE })).toBeTruthy();
+    expect(searchValues()).toEqual([TODAY, "", "", ""]);
+    expect(resultHeading()).toBeNull();
+    expect(foundRooms()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Seul `status` : la journée vide de 003.
+    expect(screen.getAllByRole("status").map((e) => e.textContent)).toEqual([EMPTY_DAY]);
+    expect(searchRooms).not.toHaveBeenCalled();
+  });
+
+  it("Q2 : zone absente tant que les salles ne sont pas chargées ou sont injoignables", async () => {
+    let answer: (value: ApiResult<Room[]>) => void = () => {};
+    const { api } = fakeApi(
+      {},
+      undefined,
+      undefined,
+      () =>
+        new Promise((r) => {
+          answer = r;
+        }),
+    );
+    renderApp(api);
+    expect(screen.getByText("Chargement des salles…")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: ZONE })).toBeNull();
+    await act(async () => {
+      answer({ kind: "unreachable" });
+    });
+    expect(screen.getByRole("button", { name: "Réessayer" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: ZONE })).toBeNull();
+  });
+
+  it("US1-1, FR-007 : un seul appel, rappel des critères, salles avec nom et capacité", async () => {
+    const { api, searchRooms, listDay } = searchApi(() => ({ kind: "ok", value: both }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch({ participants: " 3 " });
+    await submitSearch();
+    expect(searchRooms).toHaveBeenCalledTimes(1);
+    expect(searchRooms).toHaveBeenCalledWith({
+      date: "2027-01-20",
+      start: "10:00",
+      end: "11:00",
+      participants: 3,
+    });
+    expect(resultHeading()?.textContent).toBe(
+      "Résultat pour le 2027-01-20, de 10:00 à 11:00, 3 participant(s)",
+    );
+    expect(foundRooms()).toEqual(["Borée (4 places)", "Atlas (8 places)"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    // FR-006 : la vue de la journée ne suit pas les critères de recherche.
+    expect(controlValue("Date")).toBe(TODAY);
+    expect(listDay).toHaveBeenCalledTimes(1);
+  });
+
+  it("FR-007 : ordre fourni conservé, même non trié", async () => {
+    const unsorted: AvailableRooms = {
+      rooms: [
+        { name: "Atlas", capacity: 8 },
+        { name: "Borée", capacity: 4 },
+        { name: "Cassiopée", capacity: 6 },
+      ],
+    };
+    const { api } = searchApi(() => ({ kind: "ok", value: unsorted }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch({ participants: "5" });
+    await submitSearch();
+    // Borée (4 places) est affichée pour 5 participants : l'interface ne filtre pas non plus.
+    expect(foundRooms()).toEqual(["Atlas (8 places)", "Borée (4 places)", "Cassiopée (6 places)"]);
+  });
+
+  it("FR-012, Q3 : « Recherche en cours… », contrôles des deux zones et du panneau désactivés", async () => {
+    let answer: (value: ApiResult<AvailableRooms>) => void = () => {};
+    const { api, searchRooms, cancel, book } = searchApi(
+      () =>
+        new Promise((r) => {
+          answer = r;
+        }),
+      { [`Atlas ${TODAY}`]: [resa(7, "10:00", "11:00")] },
+    );
+    renderApp(api);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Annuler la réservation n° 7" }));
+    fillSearch();
+    await submitSearch();
+
+    const busy = screen.getByRole("button", { name: "Recherche en cours…" });
+    expect(screen.queryByRole("button", { name: "Rechercher" })).toBeNull();
+    for (const label of [...DAY_CONTROLS, ...SEARCH_CONTROLS]) {
+      expect(isDisabled(screen.getByLabelText(label)), label).toBe(true);
+    }
+    // Tous les boutons : recherche, réservation, annulation, panneau de confirmation.
+    const names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names).toEqual([
+      "Annuler",
+      "Confirmer l'annulation",
+      "Renoncer",
+      "Réserver",
+      "Recherche en cours…",
+    ]);
+    for (const button of screen.getAllByRole("button")) {
+      expect(isDisabled(button), button.textContent ?? "").toBe(true);
+    }
+    const panel = screen.getByRole("group");
+    fireEvent.keyDown(panel, { key: "Escape" });
+    expect(screen.getByRole("group")).toBe(panel);
+    fireEvent.click(busy);
+    expect(searchRooms).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      answer({ kind: "ok", value: both });
+    });
+    for (const label of [...DAY_CONTROLS, ...SEARCH_CONTROLS]) {
+      expect(isDisabled(screen.getByLabelText(label)), label).toBe(false);
+    }
+    expect(isDisabled(screen.getByRole("button", { name: "Rechercher" }))).toBe(false);
+    fireEvent.keyDown(screen.getByRole("group"), { key: "Escape" });
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(book).not.toHaveBeenCalled();
+  });
+
+  it("US2-4, FR-010 : un critère modifié retire les salles proposées", async () => {
+    const { api, searchRooms } = searchApi(() => ({ kind: "ok", value: both }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    const changes = [
+      ["Date de la réunion", "2027-01-21"],
+      ["Début de la réunion", "09:30"],
+      ["Fin de la réunion", "12:00"],
+      ["Participants à la réunion", "4"],
+    ];
+    for (const [label, value] of changes) {
+      fillSearch();
+      await submitSearch();
+      expect(foundRooms()).toHaveLength(2);
+      choose(label, value);
+      expect(foundRooms()).toBeNull();
+      expect(resultHeading()).toBeNull();
+      expect(controlValue(label)).toBe(value);
+    }
+    expect(searchRooms).toHaveBeenCalledTimes(changes.length);
+  });
+
+  it("FR-010 : changer la salle ou la date de la vue conserve les salles proposées", async () => {
+    const { api, searchRooms } = searchApi(() => ({ kind: "ok", value: both }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch();
+    await submitSearch();
+    choose("Salle", "Borée");
+    choose("Date", "2027-01-16");
+    await screen.findByRole("heading", { level: 2, name: "Réservations du 2027-01-16 — Borée" });
+    await screen.findByText(EMPTY_DAY);
+    expect(foundRooms()).toEqual(["Borée (4 places)", "Atlas (8 places)"]);
+    expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
+    expect(searchRooms).toHaveBeenCalledTimes(1);
+  });
+
+  it("FR-010, CL8 : réservation puis annulation acceptées dans la vue retirent les salles", async () => {
+    const booked = resa(7, "14:00", "15:00");
+    const { api } = searchApi(
+      () => ({ kind: "ok", value: both }),
+      { [`Atlas ${TODAY}`]: [booked] },
+      async () => ({ kind: "ok", value: booked }),
+      async () => ({ kind: "ok", value: booked }),
+    );
+    renderApp(api);
+    await screen.findByRole("table");
+    fillSearch();
+    await submitSearch();
+    expect(foundRooms()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Réserver" }));
+    await screen.findByText(formatBooked(booked));
+    expect(foundRooms()).toBeNull();
+    expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
+
+    await submitSearch();
+    expect(foundRooms()).toHaveLength(2);
+    fireEvent.click(await screen.findByRole("button", { name: "Annuler la réservation n° 7" }));
+    expect(foundRooms()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer l'annulation" }));
+    await screen.findByText(formatCancelled(booked));
+    expect(foundRooms()).toBeNull();
+    expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
+  });
+
+  it("US3-1, FR-005, FR-007 : aucune salle, message du système tel quel et critères rappelés", async () => {
+    const message = "Aucune salle ne peut accueillir 9 personnes : la plus grande en accueille 8.";
+    const { api } = searchApi(() => ({ kind: "ok", value: { rooms: [], message } }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch({ participants: "9" });
+    await submitSearch();
+    expect(screen.getByText(message).getAttribute("role")).toBe("status");
+    expect(resultHeading()?.textContent).toBe(
+      "Résultat pour le 2027-01-20, de 10:00 à 11:00, 9 participant(s)",
+    );
+    expect(foundRooms()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "9"]);
+  });
+
+  it("US3-3, FR-011 : recherche refusée, motif tel quel, aucune salle, saisie conservée", async () => {
+    const message =
+      "Créneau invalide : l'heure de fin doit être strictement postérieure à l'heure de début, le même jour.";
+    const { api, searchRooms } = searchApi(() => ({
+      kind: "refused",
+      code: "INVALID_SLOT",
+      message,
+    }));
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch({ start: "14:00", end: "13:00" });
+    await submitSearch();
+    expect(searchRooms).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert").textContent).toBe(message);
+    expect(foundRooms()).toBeNull();
+    expect(resultHeading()).toBeNull();
+    expect(searchValues()).toEqual(["2027-01-20", "14:00", "13:00", "3"]);
+  });
+
+  it("US3-8, FR-012 : recherche injoignable, puis relancée avec succès sans recharger", async () => {
+    let up = false;
+    const { api, searchRooms } = searchApi(() =>
+      up ? { kind: "ok", value: both } : { kind: "unreachable" },
+    );
+    renderApp(api);
+    await screen.findByText(EMPTY_DAY);
+    fillSearch();
+    await submitSearch();
+    expect(screen.getByRole("alert").textContent).toBe(SEARCH_DOWN);
+    expect(foundRooms()).toBeNull();
+    expect(resultHeading()).toBeNull();
+    expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
+
+    up = true;
+    await submitSearch();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(foundRooms()).toEqual(["Borée (4 places)", "Atlas (8 places)"]);
+    expect(searchRooms).toHaveBeenCalledTimes(2);
+  });
+
+  it("FR-006, FR-012 : contrôles natifs trouvés par leur libellé, 49 options par liste", async () => {
+    renderApp(fakeApi().api);
+    await screen.findByText(EMPTY_DAY);
+    expect(SEARCH_CONTROLS.map((label) => screen.getByLabelText(label).tagName)).toEqual([
+      "INPUT",
+      "SELECT",
+      "SELECT",
+      "INPUT",
+    ]);
+    expect(screen.getByLabelText("Date de la réunion").getAttribute("type")).toBe("date");
+    const participants = screen.getByLabelText("Participants à la réunion");
+    expect(participants.getAttribute("inputmode")).toBe("numeric");
+    const submit = screen.getByRole("button", { name: "Rechercher" });
+    expect([submit.tagName, submit.getAttribute("type")]).toEqual(["BUTTON", "submit"]);
+
+    const expected = [["", "non choisi"], ...HOURS.map((h) => [h, h])];
+    expect(expected).toHaveLength(49);
+    expect(optionsOf("Début de la réunion")).toEqual(expected);
+    choose("Début de la réunion", "14:00");
+    expect(optionsOf("Fin de la réunion")).toEqual(expected);
   });
 });
