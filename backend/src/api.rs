@@ -13,8 +13,10 @@
 //! schéma : demande sans numéro rejetée en `400` (FR-009), puis décision confiée à
 //! [`validate_cancellation`] (FR-008).
 //!
-//! La modification `PATCH /reservations/{number}` (specs/004-modifier-reservation) est déclarée
-//! mais pas encore prise en charge : elle répond `501`, sans toucher au stockage.
+//! La modification `PATCH /reservations/{number}` (specs/004-modifier-reservation) suit le même
+//! schéma : analyse des éléments indiqués, puis décision confiée à [`validate_modification`]. Une
+//! modification acceptée est enregistrée ; une demande illisible ou refusée répond encore `501`,
+//! sans rien modifier.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -33,8 +35,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::domain::{
-    BookingRequest, CancellationRefusal, Refusal, Reservation, Room, reservations_for_day,
-    validate_booking, validate_cancellation,
+    BookingRequest, CancellationRefusal, Refusal, Reservation, ReservationChanges, Room,
+    reservations_for_day, validate_booking, validate_cancellation, validate_modification,
 };
 
 /// État partagé de l'application (research.md R7, R9).
@@ -51,8 +53,9 @@ pub struct AppState {
 /// Prend le verrou du stockage, même s'il a été empoisonné par une panique antérieure.
 ///
 /// Chaque opération modifie le stockage en une seule étape non interruptible (ajout ou
-/// retrait d'une réservation, puis mise à jour du compteur), donc son contenu reste
-/// cohérent après une panique : récupérer le verrou évite qu'un seul bug rende toute
+/// retrait d'une réservation, puis mise à jour du compteur ; ou remplacement d'une réservation
+/// par une seule affectation, specs/004-modifier-reservation, research.md M5), donc son contenu
+/// reste cohérent après une panique : récupérer le verrou évite qu'un seul bug rende toute
 /// l'API inutilisable (bilan de la fonctionnalité 002, phase 4).
 fn lock_store(state: &AppState) -> MutexGuard<'_, Store> {
     state.store.lock().unwrap_or_else(PoisonError::into_inner)
@@ -215,10 +218,44 @@ async fn cancel_without_number() -> Response {
     ApiError::invalid_request(MSG_NUMBER).into_response()
 }
 
-/// `PATCH /reservations/{number}` (specs/004-modifier-reservation, FR-001) : pas encore prise en
-/// charge, répond `501` sans toucher au stockage.
-async fn modify_reservation() -> Response {
-    ApiError::not_implemented().into_response()
+/// `PATCH /reservations/{number}` (specs/004-modifier-reservation, FR-001, FR-002, FR-005,
+/// FR-006, FR-009, research.md M1, M5).
+///
+/// Aucune authentification (FR-009) : le numéro seul désigne la réservation. En cas
+/// d'acceptation, la réservation résultante remplace l'ancienne sous le même verrou que la
+/// décision, ce qui libère l'ancien créneau (FR-006), et elle est renvoyée en confirmation
+/// (FR-005). `store.last_number` n'est jamais modifié (FR-002).
+///
+/// Une demande illisible ou refusée répond encore `501`, sans rien modifier.
+async fn modify_reservation(
+    State(state): State<Arc<AppState>>,
+    Path(segment): Path<String>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Response {
+    // Le corps est analysé avant le numéro : une demande illisible est rejetée comme telle, même
+    // pour un numéro inconnu (FR-008, research.md M4).
+    let Ok(Json(Value::Object(fields))) = body else {
+        return ApiError::not_implemented().into_response();
+    };
+    let changes = match parse_changes(&fields) {
+        Ok(changes) => changes,
+        Err(error) => return error.into_response(),
+    };
+    let Some(number) = parse_number(&segment) else {
+        return ApiError::not_implemented().into_response();
+    };
+    let now = (state.now)();
+    let mut store = lock_store(&state);
+    match validate_modification(number, &changes, &state.rooms, &store.reservations, now) {
+        Ok((position, reservation)) => {
+            let dto = ReservationDto::from(&reservation);
+            // Une seule affectation : jamais d'application partielle (FR-007, research.md M5).
+            store.reservations[position] = reservation;
+            (StatusCode::OK, Json(dto)).into_response()
+        }
+        // Refus : rien n'est modifié (FR-007).
+        Err(_) => ApiError::not_implemented().into_response(),
+    }
 }
 
 /// `PATCH /reservations` et `PATCH /reservations/` (specs/004-modifier-reservation, FR-008) :
@@ -272,6 +309,44 @@ fn parse_booking(fields: &Map<String, Value>, room: String) -> Result<BookingReq
         end,
         participants,
     })
+}
+
+/// Analyse les éléments à modifier (schéma `ReservationChanges` du contrat,
+/// specs/004-modifier-reservation, FR-001, FR-008, data-model.md §3, research.md M4).
+///
+/// Clé absente → `None`, valeur conservée. Clé présente mais vide ou illisible, `null` compris →
+/// erreur : elle n'est jamais traitée comme absente. Les clés inconnues, dont `room`, sont
+/// ignorées ; une demande sans aucun des quatre éléments est une erreur.
+fn parse_changes(fields: &Map<String, Value>) -> Result<ReservationChanges, ApiError> {
+    let date = parse_present(fields, "date", |v| v.as_str().and_then(parse_date))?;
+    let start = parse_present(fields, "start", |v| v.as_str().and_then(parse_time))?;
+    let end = parse_present(fields, "end", |v| v.as_str().and_then(parse_time))?;
+    let participants = parse_present(fields, "participants", |v| match v {
+        Value::Number(n) => Some(participants_to_i64(n)),
+        _ => None,
+    })?;
+    if date.is_none() && start.is_none() && end.is_none() && participants.is_none() {
+        return Err(ApiError::not_implemented());
+    }
+    Ok(ReservationChanges {
+        date,
+        start,
+        end,
+        participants,
+    })
+}
+
+/// Lit l'élément `name` d'une demande de modification : `None` si la clé est absente, erreur si
+/// elle est présente et que `parse` ne la lit pas (specs/004-modifier-reservation, FR-008).
+fn parse_present<T>(
+    fields: &Map<String, Value>,
+    name: &str,
+    parse: impl Fn(&Value) -> Option<T>,
+) -> Result<Option<T>, ApiError> {
+    fields
+        .get(name)
+        .map(|value| parse(value).ok_or_else(ApiError::not_implemented))
+        .transpose()
 }
 
 /// Convertit le nombre JSON de participants (data-model.md §3, research.md R8) : tout nombre

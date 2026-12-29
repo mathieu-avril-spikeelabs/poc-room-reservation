@@ -1160,3 +1160,186 @@ mod f003 {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// specs/004-modifier-reservation : modification d'une réservation
+// ---------------------------------------------------------------------------
+
+/// Tests de la fonctionnalité 004 (tasks.md, « Regroupement des tests »). FR, US et SC désignent
+/// la spec de 004, CL les cas limites de l'annexe de tasks.md.
+mod f004 {
+    use super::*;
+    use serde_json::json;
+
+    /// Demande de modification en JSON, sans aucune identification (FR-009).
+    async fn patch(app: &Router, uri: &str, corps: &str) -> (StatusCode, Value) {
+        let requete = Request::patch(uri)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(corps.to_string()))
+            .expect("requête PATCH");
+        lire(app, requete).await
+    }
+
+    /// Demande une réservation d'Atlas pour 5 participants le 2027-01-15.
+    async fn demander(app: &Router, debut: &str, fin: &str) -> (StatusCode, Value) {
+        let corps = json!({ "date": "2027-01-15", "start": debut, "end": fin, "participants": 5 });
+        post_json(app, "/rooms/Atlas/reservations", &corps.to_string()).await
+    }
+
+    /// Routeur neuf où la réservation n° 1 est Atlas, le 2027-01-15, 10:00–11:00, pour 5.
+    async fn app_avec_n1(now: fn() -> NaiveDateTime) -> Router {
+        let app = app(now);
+        let (statut, corps) = demander(&app, "10:00", "11:00").await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        assert_eq!(corps["number"], 1, "corps : {corps}");
+        app
+    }
+
+    /// Corps complet attendu pour une réservation n° 1 d'Atlas.
+    fn n1(date: &str, debut: &str, fin: &str, participants: u32) -> Value {
+        json!({
+            "number": 1,
+            "room": "Atlas",
+            "date": date,
+            "start": debut,
+            "end": fin,
+            "participants": participants
+        })
+    }
+
+    /// Réservations d'Atlas affichées par la consultation d'une journée.
+    async fn journee(app: &Router, date: &str) -> Value {
+        let (statut, corps) = get(app, &format!("/rooms/Atlas/reservations?date={date}")).await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        corps["reservations"].clone()
+    }
+
+    // User Story 1 : modifier une réservation à partir de son numéro
+
+    /// US1-1, FR-002, FR-005, FR-009, SC-001 : `200` et réservation résultante complète ; la
+    /// consultation ne montre qu'elle, avec ses nouvelles valeurs.
+    #[tokio::test]
+    async fn patch_creneau_200() {
+        let app = app_avec_n1(horloge_defaut).await;
+        let (statut, corps) = patch(
+            &app,
+            "/reservations/1",
+            r#"{"start":"14:00","end":"15:00"}"#,
+        )
+        .await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        let attendue = n1("2027-01-15", "14:00", "15:00", 5);
+        assert_eq!(corps, attendue);
+        assert_eq!(journee(&app, "2027-01-15").await, json!([attendue]));
+    }
+
+    /// US1-2, FR-001 : chacun des quatre éléments peut être indiqué seul, les autres sont
+    /// conservés.
+    #[tokio::test]
+    async fn patch_element_seul_conserve_les_autres() {
+        for (demande, attendue) in [
+            (
+                r#"{"date":"2027-01-16"}"#,
+                n1("2027-01-16", "10:00", "11:00", 5),
+            ),
+            (
+                r#"{"start":"09:30"}"#,
+                n1("2027-01-15", "09:30", "11:00", 5),
+            ),
+            (r#"{"end":"11:30"}"#, n1("2027-01-15", "10:00", "11:30", 5)),
+            (
+                r#"{"participants":8}"#,
+                n1("2027-01-15", "10:00", "11:00", 8),
+            ),
+        ] {
+            let app = app_avec_n1(horloge_defaut).await;
+            let (statut, corps) = patch(&app, "/reservations/1", demande).await;
+            assert_eq!(statut, StatusCode::OK, "{demande} → {corps}");
+            assert_eq!(corps, attendue, "{demande}");
+        }
+    }
+
+    /// US1-4, FR-006, SC-001 : la réservation quitte l'ancienne journée et apparaît dans la
+    /// nouvelle, avec le même numéro.
+    #[tokio::test]
+    async fn patch_change_de_jour() {
+        let app = app_avec_n1(horloge_defaut).await;
+        let (statut, corps) = patch(&app, "/reservations/1", r#"{"date":"2027-01-16"}"#).await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        assert_eq!(journee(&app, "2027-01-15").await, json!([]));
+        assert_eq!(
+            journee(&app, "2027-01-16").await,
+            json!([n1("2027-01-16", "10:00", "11:00", 5)])
+        );
+    }
+
+    /// US1-5, US1-6, FR-002, FR-006, CL12 : le nouveau créneau est occupé, l'ancien est libéré ;
+    /// la modification n'a consommé aucun numéro.
+    #[tokio::test]
+    async fn patch_libere_et_occupe() {
+        let app = app_avec_n1(horloge_defaut).await;
+        let (statut, corps) = patch(
+            &app,
+            "/reservations/1",
+            r#"{"start":"14:00","end":"15:00"}"#,
+        )
+        .await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+
+        let (statut, corps) = demander(&app, "14:30", "15:30").await;
+        assert_erreur(statut, &corps, StatusCode::CONFLICT, "SLOT_ALREADY_BOOKED");
+
+        let (statut, corps) = demander(&app, "10:00", "11:00").await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        assert_eq!(corps["number"], 2, "corps : {corps}");
+    }
+
+    /// US1-7, FR-006 : l'annulation par le même numéro confirme les valeurs modifiées.
+    #[tokio::test]
+    async fn patch_puis_annulation() {
+        let app = app_avec_n1(horloge_defaut).await;
+        let (statut, corps) = patch(
+            &app,
+            "/reservations/1",
+            r#"{"start":"14:00","end":"15:00","participants":6}"#,
+        )
+        .await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+
+        let requete = Request::delete("/reservations/1")
+            .body(Body::empty())
+            .expect("requête DELETE");
+        let (statut, corps) = lire(&app, requete).await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        assert_eq!(corps, n1("2027-01-15", "14:00", "15:00", 6));
+        assert_eq!(journee(&app, "2027-01-15").await, json!([]));
+    }
+
+    /// CL10, FR-003, FR-006 : une réservation en cours (horloge injectée à 10:12) déplacée au
+    /// lendemain libère son créneau d'origine en entier.
+    #[tokio::test]
+    async fn patch_en_cours_libere_le_creneau() {
+        let app = app_avec_n1(horloge_10h12).await;
+        let (statut, corps) = patch(&app, "/reservations/1", r#"{"date":"2027-01-16"}"#).await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+
+        let (statut, corps) = demander(&app, "10:00", "11:00").await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+    }
+
+    /// FR-002, P4 : `room` est ignoré comme tout champ inconnu, seuls les participants changent.
+    #[tokio::test]
+    async fn patch_salle_ignoree() {
+        let app = app_avec_n1(horloge_defaut).await;
+        let (statut, corps) = patch(
+            &app,
+            "/reservations/1",
+            r#"{"room":"Borée","participants":6}"#,
+        )
+        .await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        let attendue = n1("2027-01-15", "10:00", "11:00", 6);
+        assert_eq!(corps, attendue);
+        assert_eq!(journee(&app, "2027-01-15").await, json!([attendue]));
+    }
+}
