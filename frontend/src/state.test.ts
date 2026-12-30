@@ -50,6 +50,7 @@ describe("f003 — state", () => {
       form: { start: "", end: "", participants: "" },
       pending: null,
       confirmCancel: null,
+      edit: null,
       message: null,
     });
   });
@@ -345,5 +346,195 @@ describe("f003 — state", () => {
     const stale = loaded.daySeq - 1;
     expect(reduce(loaded, { type: "dayRefused", seq: stale, message: "motif" })).toBe(loaded);
     expect(reduce(loaded, { type: "dayUnreachable", seq: stale })).toBe(loaded);
+  });
+});
+
+describe("f004 — state", () => {
+  const other: Reservation = { ...reservation, number: 8, start: "12:00", end: "13:00" };
+  const bookingForm = { start: "16:00", end: "17:00", participants: "2" };
+  const prefilled = { date: "2027-01-15", start: "10:00", end: "11:00", participants: "5" };
+
+  /** Journée d'Atlas chargée (n° 7 et n° 8), saisie de nouvelle réservation en cours. */
+  function loaded(): ScreenState {
+    const ready = reduce(initial("2027-01-15"), { type: "roomsLoaded", rooms });
+    const day = reduce(ready, {
+      type: "dayLoaded",
+      seq: ready.daySeq,
+      reservations: [reservation, other],
+    });
+    return { ...day, form: bookingForm };
+  }
+
+  /** Modification de la n° 7 ouverte, début changé pour 10:30 ; l'ouverture est vérifiée. */
+  function editing(): ScreenState {
+    const opened = reduce(loaded(), { type: "modifyRequested", reservation });
+    const state = reduce(opened, { type: "modifyFieldChanged", field: "start", value: "10:30" });
+    expect(state.edit).toEqual({ reservation, form: { ...prefilled, start: "10:30" } });
+    return state;
+  }
+
+  /** Modification de la n° 7 envoyée ; l'envoi est vérifié. */
+  function submitted(): ScreenState {
+    const state = reduce(editing(), { type: "modifySubmitted" });
+    expect(state.pending).toEqual({ action: "modify", number: 7 });
+    return state;
+  }
+
+  const modifyEvents: ScreenEvent[] = [
+    { type: "modifyRequested", reservation },
+    { type: "modifyFieldChanged", field: "date", value: "2027-01-16" },
+    { type: "modifySubmitted" },
+    { type: "modifyRefused", message: "motif" },
+    { type: "modifyUnreachable" },
+    { type: "modifyAbandoned" },
+    { type: "modifyAccepted", reservation },
+  ];
+
+  it("US3-1, FR-010 : ouverture préremplie, message effacé", () => {
+    const before: ScreenState = { ...loaded(), message: { kind: "refused", message: "motif" } };
+    const opened = reduce(before, { type: "modifyRequested", reservation });
+    expect(opened).toEqual({
+      ...before,
+      edit: { reservation, form: prefilled },
+      message: null,
+    });
+  });
+
+  it("FR-010, P1 : ouverture ignorée si une modification est ouverte ou une demande en cours", () => {
+    const state = editing();
+    expect(reduce(state, { type: "modifyRequested", reservation: other })).toBe(state);
+    const busy: ScreenState = { ...loaded(), pending: { action: "book" } };
+    expect(reduce(busy, { type: "modifyRequested", reservation })).toBe(busy);
+  });
+
+  it("FR-010 : modifyFieldChanged ne change que le champ visé", () => {
+    const state = editing();
+    const form = { ...prefilled, start: "10:30" };
+    const changes = { date: "", start: "14:00", end: "15:00", participants: "abc" };
+    for (const field of ["date", "start", "end", "participants"] as const) {
+      const changed = reduce(state, { type: "modifyFieldChanged", field, value: changes[field] });
+      expect(changed).toEqual({
+        ...state,
+        edit: { reservation, form: { ...form, [field]: changes[field] } },
+      });
+    }
+  });
+
+  it("US3-3, FR-011, P3 : renoncer ferme la modification et efface son seul message", () => {
+    for (const event of [
+      { type: "modifyRefused", message: "motif" },
+      { type: "modifyUnreachable" },
+    ] satisfies ScreenEvent[]) {
+      const failed = reduce(submitted(), event);
+      expect(failed.message).not.toBeNull();
+      expect(reduce(failed, { type: "modifyAbandoned" })).toEqual({
+        ...failed,
+        edit: null,
+        message: null,
+      });
+    }
+
+    // Message d'une autre action, refus d'annulation compris : conservé.
+    const messages: ScreenState["message"][] = [
+      { kind: "refused", message: "Réservation terminée" },
+      { kind: "unreachable", action: "cancel" },
+      { kind: "cancelled", reservation: other },
+    ];
+    for (const message of messages) {
+      const state: ScreenState = { ...editing(), message };
+      const abandoned = reduce(state, { type: "modifyAbandoned" });
+      expect(abandoned.edit).toBeNull();
+      expect(abandoned.message).toEqual(message);
+    }
+
+    // Demande en cours : rien n'est abandonné.
+    const busy = submitted();
+    expect(reduce(busy, { type: "modifyAbandoned" })).toBe(busy);
+  });
+
+  it("FR-011, CL14 : changer la salle ou la date de la vue ferme la modification", () => {
+    expect(reduce(editing(), { type: "roomSelected", name: "Borée" }).edit).toBeNull();
+    expect(reduce(editing(), { type: "dateSelected", date: "2027-01-16" }).edit).toBeNull();
+  });
+
+  it("FR-011, FR-014 : demande unique, message effacé", () => {
+    const before: ScreenState = { ...editing(), message: { kind: "refused", message: "motif" } };
+    const first = reduce(before, { type: "modifySubmitted" });
+    expect(first).toEqual({
+      ...before,
+      pending: { action: "modify", number: 7 },
+      message: null,
+    });
+    expect(reduce(first, { type: "modifySubmitted" })).toBe(first);
+    // Aucune modification ouverte : rien à envoyer.
+    const closed = loaded();
+    expect(reduce(closed, { type: "modifySubmitted" })).toBe(closed);
+  });
+
+  it("US3-2, US3-5, FR-012 : modification acceptée, journée relue, vue conservée", () => {
+    const state = submitted();
+    const moved = { ...reservation, date: "2027-01-16" };
+    expect(reduce(state, { type: "modifyAccepted", reservation: moved })).toEqual({
+      ...state,
+      pending: null,
+      edit: null,
+      message: { kind: "modified", reservation: moved },
+      day: { status: "loading", afterAction: true },
+      daySeq: state.daySeq + 1,
+    });
+  });
+
+  it("US3-4, US3-6, FR-013, SC-005 : refus ou panne, saisie et journée inchangées", () => {
+    const state = submitted();
+    expect(reduce(state, { type: "modifyRefused", message: "motif" })).toEqual({
+      ...state,
+      pending: null,
+      message: { kind: "refused", message: "motif", action: "modify" },
+    });
+    expect(reduce(state, { type: "modifyUnreachable" })).toEqual({
+      ...state,
+      pending: null,
+      message: { kind: "unreachable", action: "modify" },
+    });
+  });
+
+  it("FR-014 : la saisie de nouvelle réservation n'est changée par aucun événement", () => {
+    let state = loaded();
+    for (const event of modifyEvents) {
+      // Chaque événement est appliqué à un état où il a un effet, et à la suite des autres.
+      const from = event.type === "modifyRequested" ? loaded() : submitted();
+      expect(reduce(from, event).form).toBe(from.form);
+      state = reduce(state, event);
+      expect(state.form).toBe(bookingForm);
+    }
+  });
+
+  it("FR-014, P2 : réserver ou annuler ne ferme pas la modification", () => {
+    const state = editing();
+    const booked = reduce(reduce(state, { type: "bookSubmitted" }), {
+      type: "bookAccepted",
+      reservation: other,
+    });
+    expect(booked.message?.kind).toBe("booked");
+    expect(booked.edit).toBe(state.edit);
+
+    // Même quand la réservation annulée est celle en cours de modification.
+    const asked = reduce(state, { type: "cancelRequested", reservation });
+    const cancelled = reduce(reduce(asked, { type: "cancelConfirmed" }), {
+      type: "cancelAccepted",
+      reservation,
+    });
+    expect(cancelled.message?.kind).toBe("cancelled");
+    expect(cancelled.edit).toBe(state.edit);
+  });
+
+  it("data-model §5 : les événements modify* appliqués à l'état initial ne lèvent rien", () => {
+    expect(new Set(modifyEvents.map((e) => e.type)).size).toBe(7);
+    const start = initial("2027-01-15");
+    for (const event of modifyEvents) expect(() => reduce(start, event)).not.toThrow();
+    expect(reduce(start, { type: "modifyRequested", reservation }).edit).toEqual({
+      reservation,
+      form: prefilled,
+    });
   });
 });

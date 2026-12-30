@@ -16,7 +16,7 @@ description: "Liste des tâches d'implémentation de la recherche d'une salle li
 plan est repris dans une tâche ; ceux qui s'y ajoutent sont signalés « (complément) ».
 
 **Traçabilité** (principe IV) : sans autre précision, FR-xxx, USx-n et SC-xxx désignent la spec de
-005 ; CL1 à CL11 désignent ses cas limites dans l'ordre de la spec (voir l'[annexe](#annexe--matrice-de-couverture)) ;
+005 ; CL1 à CL13 désignent ses cas limites dans l'ordre de la spec (voir l'[annexe](#annexe--matrice-de-couverture)) ;
 Q1 à Q4 les points du plan ; S1 à S7 les décisions de research.md. Les champs contraints renvoient à
 `data-model.md` (`Entité.champ`), les textes affichés à `contracts/ui.md`.
 
@@ -230,9 +230,23 @@ défaut : l'échec est consigné, puis corrigé par T051.
 
 ---
 
+## Phase 7 : Intégration de `main` avant la livraison (004 livrée)
+
+**Objectif** : la recherche et la modification d'une réservation fonctionnent ensemble.
+
+- [X] T060 Fusionner `origin/main` dans la branche en gardant 004 et 005 ; `contracts/openapi.yaml` et les documents qui le citent en version `1.4.0`, entrée de 005 à la suite de celle de 004 ; constater qu'aucun test des deux branches n'a disparu (SC-006, `CLAUDE.md`)
+- [X] T061 Répercuter dans `spec.md` (FR-010, cas limites, SC-006), `data-model.md` et `contracts/ui.md` la clarification du 2026-12-29 : une modification acceptée retire les salles proposées (FR-010, principe III)
+- [X] T062 Dans `mod f005` de `backend/tests/api.rs`, tester qu'une modification acceptée libère l'ancien créneau et occupe le nouveau dans la recherche (FR-002 ; garde-fou, vert dès l'écriture)
+- [X] T063 Dans `frontend/src/search.test.ts` et `frontend/src/App.test.tsx`, tester : `modifyAccepted` retire les salles et garde les critères (FR-010) ; modification refusée ou injoignable → salles conservées (CL12) ; modification ouverte abandonnée si la vue change, conservée sinon (CL13) ; actions de modification ignorées pendant une demande de la recherche et `search.message` effacé à l'enregistrement (FR-012, Q1)
+- [X] T064 Rouge : lancer `(cd frontend && npx vitest run -t f005)` et constater l'échec des tests de T063, sauf les garde-fous (FR-010, FR-012)
+- [X] T065 Dans `frontend/src/search.ts`, traiter `modifyAccepted`, `modifyRequested`, `modifyAbandoned`, `modifySubmitted` et fermer la modification dans `foundRoomAccepted` selon `data-model.md` §3 ; constater le vert (FR-010, FR-012)
+- [X] T066 Lancer `./check.sh`, dérouler l'essai réel de 004 et de 005 (`quickstart.md` §2 de chacune), arrêter les processus et consigner les résultats dans `specs/005-trouver-salle-libre/verification/phase-7-integration.md` (SC-006, principes II et V)
+
+---
+
 ## Dépendances et ordre d'exécution
 
-- **Phase 1** → **phase 2** → **phase 3 (US1)** → **phase 4 (US2)** → **phase 5 (US3)** → **phase 6**.
+- **Phase 1** → **phase 2** → **phase 3 (US1)** → **phase 4 (US2)** → **phase 5 (US3)** → **phase 6** → **phase 7**.
 - **US2 dépend de US1** : le bouton « Réserver » appartient au résultat de la recherche.
 - **US3 dépend de US1 et US2** : elle vérifie les refus et pannes des deux actions.
 - Dans chaque cycle : tests, Rouge, implémentation, essai réel, `./check.sh`. La phase 2 contient deux
@@ -256,7 +270,7 @@ défaut : l'échec est consigné, puis corrigé par T051.
   existant.
 - **Livraison incrémentale** : une phase par PR vers `feature/005-trouver-salle-libre` ; la livraison
   vers `main` se fait en une fois, après la phase 6 et le parcours du relecteur.
-- **Conflit possible avec 004** : si 004 est livrée avant avec un changement de contrat, fusionner
+- **Conflit possible avec 004** (survenu, traité en phase 7) : si 004 est livrée avant avec un changement de contrat, fusionner
   `main` dans la branche avant la livraison, prendre la version suivante de celle de `main` et ajouter
   l'entrée à la suite de l'historique (`CLAUDE.md`), y compris dans les fichiers de T018.
 
@@ -300,20 +314,22 @@ défaut : l'échec est consigné, puis corrigé par T051.
 | CL9 | Critères non modifiables pendant la recherche, réponse tardive ignorée | T021, T024, T026, T048 |
 | CL10 | Réservation sans réponse : « non confirmée » | T037, T038, T039, T048 |
 | CL11 | Réservation acceptée, journée non relue | T049 |
+| CL12 | Modification refusée, sans réponse ou abandonnée : salles conservées | T063 |
+| CL13 | Modification ouverte quand une salle proposée est réservée | T063 |
 
 ### Exigences et points du plan
 
 | Élément | Tâches |
 |---------|--------|
 | FR-001 | T003, T014, T017 |
-| FR-002 | T004, T008, T010 |
+| FR-002 | T004, T008, T010, T062 |
 | FR-003 | T004, T005, T010, T011 |
 | FR-004 | T007, T012, T013, T016, T017 |
 | FR-005 | T006, T011, T021, T028, T045 |
 | FR-006 | T024, T025, T029, T033 à T035 |
 | FR-007 | T026, T028, T034 |
 | FR-008, FR-009 | T038, T039, T041 à T043, T049 |
-| FR-010 | T023, T024, T027, T033 |
+| FR-010 | T023, T024, T027, T033, T062 à T065 |
 | FR-011 | T028, T038, T039, T046, T047 |
 | FR-012 | T021 à T024, T026, T028, T029, T037 à T039, T048 |
 | Q1 (messages entre zones) | T023, T024, T038, T048 |

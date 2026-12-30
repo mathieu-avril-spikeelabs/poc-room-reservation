@@ -46,6 +46,16 @@ curl -s -X POST "$B/rooms/Bor%C3%A9e/reservations" -H 'Content-Type: application
   -d "{\"date\":\"$J\",\"start\":\"10:00\",\"end\":\"11:00\",\"participants\":3}"
 ```
 
+Effet d'une modification (004) sur la recherche, `N` étant le numéro renvoyé à la commande 4 :
+
+```sh
+curl -s -X PATCH "$B/reservations/N" -H 'Content-Type: application/json' \
+  -d '{"start":"14:00","end":"15:00"}'
+```
+
+`chercher $J 10:00 11:00 3` propose de nouveau Borée puis Atlas ; `chercher $J 14:00 15:00 3`, Atlas
+seule. À faire après la commande 12, car cette modification change le résultat de la commande 5.
+
 Après **chaque** refus (7 à 12), relancer la commande 6 : l'API répond toujours, avec le même
 résultat. Vérifier aussi que `http://127.0.0.1:5173/` répond `200` avec `<div id="root">`, puis
 arrêter les processus lancés.
@@ -66,7 +76,7 @@ Relancer l'API pour partir sans réservation. **J** : une date future ; **A** : 
 | 8 | Réserver Atlas J 10:00–11:00, puis rechercher ce créneau pour 5 | « Toutes les salles assez grandes sont déjà réservées… » | US3-2 |
 | 9 | Rechercher sans heure de début ; puis fin avant début ; puis 0 participant ; puis A sur un créneau terminé | Quatre motifs distincts, saisie conservée, recherche toujours possible | US3-3 à US3-6 |
 | 10 | Afficher un résultat avec Borée ; réserver Borée sur ce créneau depuis une autre fenêtre ; revenir et « Réserver » Borée | « Créneau déjà réservé… » ; liste et saisie en place ; « Réserver » sur Atlas aboutit | US3-7 |
-| 11 | Afficher un résultat, puis annuler une réservation dans la vue de la journée | Les salles proposées disparaissent, les critères restent | FR-010 |
+| 11 | Afficher un résultat, puis modifier une réservation dans la vue de la journée ; relancer la recherche, puis annuler une réservation | Les salles proposées disparaissent à chaque fois, les critères restent | FR-010 |
 | 12 | Afficher un résultat, arrêter l'API, « Réserver » une salle ; puis lancer une recherche | Message « … n'a pas pu être confirmée… », puis « … la recherche n'a pas pu aboutir… » ; aucune salle affichée après la recherche | US3-8, cas limite |
 | 13 | Relancer l'API et relancer la recherche | Le résultat s'affiche sans recharger la page | US3-8 |
 | 14 | Refaire 2 et 5 au clavier seul, en chronométrant | Tout est atteignable ; moins de 30 secondes | SC-001, FR-012 |

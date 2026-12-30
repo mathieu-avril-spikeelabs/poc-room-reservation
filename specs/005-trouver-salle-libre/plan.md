@@ -12,7 +12,7 @@
 - **API** : une opération, `GET /available-rooms`, renvoie les salles libres et assez grandes, ou une
   liste vide avec sa raison. La décision est une fonction pure qui applique la règle de réservation
   existante à chaque salle : une salle est proposée si et seulement si la réservation serait
-  acceptée (FR-002). Contrat : `1.2.1` → `1.3.0`.
+  acceptée (FR-002). Contrat : `1.3.0` → `1.4.0` (après la livraison de 004).
 - **Interface** : une zone de recherche à côté de la vue de la journée, avec un bouton « Réserver »
   par salle proposée. Son état vit dans un nouveau module, qui enveloppe le réducteur de 003.
 - Aucune dépendance ajoutée, aucune règle de 001, 002 ou 003 modifiée.
@@ -80,7 +80,7 @@ contraire.
 
 ### Effet sur la documentation existante
 
-- `contracts/openapi.yaml` : `1.3.0`, selon [contracts/api-changes.md](./contracts/api-changes.md) ;
+- `contracts/openapi.yaml` : `1.4.0`, selon [contracts/api-changes.md](./contracts/api-changes.md) ;
   **première tâche** de l'implémentation.
 - `CLAUDE.md` : version du contrat dans la section Structure.
 - `backend/README.md` : mention de `GET /available-rooms`.
@@ -126,7 +126,7 @@ Types, algorithme et transitions : [data-model.md](./data-model.md). Écran et t
 | Logique métier pure | `find_available_rooms` et `reduceApp` sans effet ni horloge |
 | Horloge injectée | `AppState.now` lue une fois par recherche ; `today()` pour la date initiale |
 | Codes stables, messages en français | aucun code nouveau ; l'absence de salle n'est pas une erreur (S4) |
-| Contrat unique | mise à jour de `contracts/openapi.yaml`, version `1.3.0` |
+| Contrat unique | mise à jour de `contracts/openapi.yaml`, version `1.4.0` |
 | Tests sans réseau | `oneshot`, `Api` et `fetch` simulés |
 
 ### Ordre de réalisation recommandé
@@ -195,7 +195,7 @@ assertion existante ne change.
 | `App.test.tsx` | résultat dans l'ordre fourni, même non trié, avec rappel des critères | US1-1, FR-007 |
 | `App.test.tsx` | « Réserver » : un seul appel, avec les critères exacts, sans confirmation | US2-1, FR-008 |
 | `App.test.tsx` | après acceptation : confirmation, vue sur la salle et la date réservées, recherche vidée sauf la date, saisie de la journée intacte | US2-2, US2-3, FR-009 |
-| `App.test.tsx` | critère modifié → salles retirées ; vue changée → salles conservées ; réservation ou annulation dans la vue → salles retirées | US2-4, FR-010 |
+| `App.test.tsx` | critère modifié → salles retirées ; vue changée → salles conservées ; réservation, modification ou annulation dans la vue → salles retirées | US2-4, FR-010 |
 | `App.test.tsx` | résultat vide : message du système tel quel | US3-1, US3-2 |
 | `App.test.tsx` | refus de recherche : motif tel quel, saisie conservée | US3-3 à US3-6, FR-011 |
 | `App.test.tsx` | refus de réservation : liste et saisie en place, autre salle réservable | US3-7 |
@@ -223,7 +223,7 @@ specs/005-trouver-salle-libre/
 ├── data-model.md
 ├── quickstart.md
 ├── contracts/
-│   ├── api-changes.md   # 1.2.1 → 1.3.0
+│   ├── api-changes.md   # 1.3.0 → 1.4.0
 │   └── ui.md
 ├── checklists/requirements.md
 └── tasks.md             # /speckit-tasks, non créé ici
@@ -232,7 +232,7 @@ specs/005-trouver-salle-libre/
 ### Source Code (racine du dépôt)
 
 ```text
-contracts/openapi.yaml          # 1.3.0
+contracts/openapi.yaml          # 1.4.0
 CLAUDE.md                       # version du contrat
 backend/
 ├── README.md

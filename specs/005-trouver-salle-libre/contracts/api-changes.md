@@ -1,4 +1,4 @@
-# Changements du contrat d'API : 1.2.1 → 1.3.0
+# Changements du contrat d'API : 1.3.0 → 1.4.0
 
 **Fonctionnalité** : `specs/005-trouver-salle-libre` | **Contrat de référence** :
 [`contracts/openapi.yaml`](../../../contracts/openapi.yaml)
@@ -10,17 +10,17 @@ jour par la première tâche de l'implémentation, pas à l'étape de plan.
 
 | Élément | Changement | Exigence |
 |---------|------------|----------|
-| `info.version` | `1.2.1` → **`1.3.0`** (ajout compatible) | `CLAUDE.md` |
-| Historique de `info.description` | « 1.3.0 : `005-trouver-salle-libre` (opération `GET /available-rooms`, schéma `AvailableRooms`). » | `CLAUDE.md` |
+| `info.version` | `1.3.0` → **`1.4.0`** (ajout compatible) | `CLAUDE.md` |
+| Historique de `info.description` | « 1.4.0 : `005-trouver-salle-libre` (opération `GET /available-rooms`, schéma `AvailableRooms`). » | `CLAUDE.md` |
 | « Erreurs » de `info.description` | ordre des motifs de la recherche (ci-dessous) | FR-004 |
 | `paths` | nouvelle opération `GET /available-rooms`, étiquette `Salles` | FR-001 |
 | `components.schemas` | nouveau schéma `AvailableRooms` | FR-003, FR-005 |
 | `components.responses.InvalidRequest` | description : la recherche suit les mêmes messages et le même ordre | FR-004 |
 | `Error.code`, autres opérations et schémas | **inchangés** | SC-006 |
 
-**Livraison en parallèle de 004** : si 004 est livrée avant avec un changement de contrat, prendre
-la version suivante de celle de `main` et ajouter l'entrée à la suite de l'historique (`CLAUDE.md`,
-Contrat d'API).
+**Livraison en parallèle de 004** : 004 a été livrée la première avec la version `1.3.0`. À la fusion de
+`main` dans la branche, 005 a pris la version suivante, `1.4.0`, et son entrée suit celle de 004 dans
+l'historique (`CLAUDE.md`, Contrat d'API). Avant cette fusion, 005 portait la version `1.3.0`.
 
 ## Texte à ajouter à la section « Erreurs »
 

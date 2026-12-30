@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API de réservation de salles de réunion (POC)
-  version: 1.3.0
+  version: 1.4.0
   description: |
     Contrat de référence de l'API REST JSON du projet : source unique de vérité pour le
     back-end et le futur front-end. Chaque fonctionnalité qui modifie l'API met à jour ce
@@ -15,7 +15,9 @@ info:
     - 1.2.0 : `003-booking-web-ui` (opération `GET /rooms`, schéma `Room`).
     - 1.2.1 : `003-booking-web-ui`, clarification du 2026-12-28 : messages `INVALID_REQUEST`
       en langage courant, désignant le champ à corriger (statuts et codes inchangés).
-    - 1.3.0 : `005-trouver-salle-libre` (opération `GET /available-rooms`, schéma
+    - 1.3.0 : `004-modifier-reservation` (opération `PATCH /reservations/{number}`, schéma
+      `ReservationChanges`).
+    - 1.4.0 : `005-trouver-salle-libre` (opération `GET /available-rooms`, schéma
       `AvailableRooms`).
     Sauf mention « de 002 », les références FR/US désignent la spec de 001.
 
@@ -30,7 +32,8 @@ info:
     - Numéro de réservation : entier ≥ 1, attribué en ordre croissant à chaque réservation
       acceptée, unique toutes salles confondues et jamais réattribué (FR-001 de 002). Il est
       volontairement prévisible ; aucune authentification n'est demandée pour annuler
-      (FR-010 de 002).
+      (FR-010 de 002) ni pour modifier (FR-009 de 004). Une modification conserve le numéro et
+      n'en attribue aucun (FR-002 de 004).
 
     **Erreurs**
     Toute erreur renvoie un objet `Error` : `code` est stable et destiné aux machines,
@@ -45,6 +48,11 @@ info:
     `RESERVATION_NOT_FOUND` > `RESERVATION_ENDED` ; une demande sans numéro
     (`INVALID_REQUEST`, FR-009 de 002) est rejetée avant ces motifs.
 
+    Pour la modification, l'ordre est celui de FR-007 de 004 : `RESERVATION_NOT_FOUND` >
+    `RESERVATION_ENDED` > `INVALID_SLOT` > `MISALIGNED_TIMES` > `INVALID_PARTICIPANTS` >
+    `SLOT_IN_PAST` > `CAPACITY_EXCEEDED` > `SLOT_ALREADY_BOOKED` ; une demande illisible
+    (`INVALID_REQUEST`, FR-008 de 004) est rejetée avant ces motifs.
+
     Pour la recherche de salles libres, l'ordre est celui de FR-004 de 005 :
     `INVALID_SLOT` > `MISALIGNED_TIMES` > `INVALID_PARTICIPANTS` > `SLOT_IN_PAST` ; une
     recherche illisible (`INVALID_REQUEST`) est rejetée avant ces motifs. L'absence de salle
@@ -56,6 +64,7 @@ tags:
   - name: Réservations
   - name: Annulation
   - name: Salles
+  - name: Modification
 paths:
   /rooms:
     get:
@@ -337,6 +346,109 @@ paths:
               example:
                 code: RESERVATION_ENDED
                 message: 'Réservation terminée : une réservation déjà terminée ne peut plus être annulée.'
+    patch:
+      tags: [Modification]
+      operationId: modifyReservation
+      summary: Modifier le créneau ou le nombre de participants (FR-001 à FR-009 de 004)
+      description: |
+        Seuls les éléments présents dans le corps changent ; les autres gardent leur valeur. Les
+        règles s'appliquent à la réservation résultante, comparée aux autres réservations de la
+        salle. Le numéro et la salle sont conservés. Une réservation en cours est modifiable.
+        Un refus ne modifie rien.
+      parameters:
+        - name: number
+          in: path
+          required: true
+          description: |
+            Numéro de réservation, en écriture décimale canonique, comme pour l'annulation. Toute
+            autre écriture (`abc`, `007`, `0`) produit `RESERVATION_NOT_FOUND`.
+          schema:
+            type: string
+            minLength: 1
+          example: '1'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationChanges'
+            examples:
+              creneau:
+                summary: US1-1 de 004
+                value: { start: '14:00', end: '15:00' }
+              participants:
+                summary: US1-2 de 004
+                value: { participants: 8 }
+      responses:
+        '200':
+          description: Modification enregistrée ; réservation résultante (FR-005 de 004).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+              example: { number: 1, room: Atlas, date: '2027-01-15', start: '14:00', end: '15:00', participants: 5 }
+        '400':
+          description: |
+            `INVALID_REQUEST` — corps illisible, élément présent mais vide (`null` compris) ou
+            illisible, ou aucun élément à modifier (FR-008 de 004). Rejetée avant tout autre motif,
+            numéro inconnu compris. Les messages par champ sont ceux de la réservation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                rienAModifier:
+                  summary: US2-10 de 004
+                  value:
+                    code: INVALID_REQUEST
+                    message: "Indiquez au moins un élément à modifier : la date, l'heure de début, l'heure de fin ou le nombre de participants."
+                date:
+                  summary: US2-10 de 004
+                  value:
+                    code: INVALID_REQUEST
+                    message: "Indiquez une date valide."
+        '404':
+          description: |
+            `RESERVATION_NOT_FOUND` — aucune réservation existante ne porte ce numéro (US2-7 de 004).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RESERVATION_NOT_FOUND
+                message: 'Réservation inconnue : aucune réservation ne porte ce numéro.'
+        '409':
+          description: |
+            `SLOT_ALREADY_BOOKED` — le nouveau créneau chevauche une autre réservation de la salle
+            (FR-004 de 004, US2-1 de 004).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SLOT_ALREADY_BOOKED
+                message: 'Créneau déjà réservé : la salle est déjà réservée sur une partie du créneau demandé.'
+        '422':
+          description: |
+            Demande lisible refusée par une règle : `RESERVATION_ENDED` (fin actuelle égale ou
+            antérieure au moment de la demande), `INVALID_SLOT`, `MISALIGNED_TIMES`,
+            `INVALID_PARTICIPANTS`, `SLOT_IN_PAST` ou `CAPACITY_EXCEEDED`, avec le même sens et le
+            même message que pour une réservation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                reservationTerminee:
+                  summary: US2-8 de 004
+                  value:
+                    code: RESERVATION_ENDED
+                    message: 'Réservation terminée : une réservation déjà terminée ne peut plus être modifiée.'
+                capaciteDepassee:
+                  summary: US2-2 de 004
+                  value:
+                    code: CAPACITY_EXCEEDED
+                    message: 'Capacité dépassée : la salle accueille au maximum 8 participants.'
   /reservations:
     delete:
       tags: [Annulation]
@@ -357,6 +469,23 @@ paths:
               example:
                 code: INVALID_REQUEST
                 message: "Indiquez le numéro de la réservation à annuler."
+    patch:
+      tags: [Modification]
+      operationId: modifyReservationWithoutNumber
+      summary: Demande de modification sans numéro (FR-008 de 004)
+      description: |
+        `PATCH /reservations` ou `PATCH /reservations/` : demande illisible, rejetée quel que soit
+        son corps ; rien n'est modifié.
+      responses:
+        '400':
+          description: '`INVALID_REQUEST` — numéro de réservation absent.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVALID_REQUEST
+                message: "Indiquez le numéro de la réservation à modifier."
 components:
   parameters:
     RoomName:
@@ -473,6 +602,27 @@ components:
             la capacité de la salle. Un nombre non entier, nul ou négatif produit
             `INVALID_PARTICIPANTS` (422) ; une valeur non numérique produit `INVALID_REQUEST` (400).
           examples: [5]
+    ReservationChanges:
+      type: object
+      description: |
+        Éléments à modifier (FR-001 de 004), au moins un. Un élément absent est conservé ; un élément
+        présent mais vide est illisible. Toute autre propriété, dont `room`, est ignorée.
+      anyOf:
+        - required: [date]
+        - required: [start]
+        - required: [end]
+        - required: [participants]
+      properties:
+        date:
+          $ref: '#/components/schemas/Date'
+        start:
+          $ref: '#/components/schemas/Time'
+        end:
+          $ref: '#/components/schemas/Time'
+        participants:
+          type: number
+          description: Mêmes règles que `BookingRequest.participants`.
+          examples: [6]
     Reservation:
       type: object
       required: [number, room, date, start, end, participants]
@@ -482,7 +632,9 @@ components:
           minimum: 1
           description: |
             Numéro de réservation (FR-001 de 002) : unique toutes salles confondues, jamais
-            réattribué, à utiliser pour annuler (`DELETE /reservations/{number}`).
+            réattribué, à utiliser pour annuler (`DELETE /reservations/{number}`) ou modifier
+            (`PATCH /reservations/{number}`), sans authentification. Une modification le
+            conserve (FR-002 de 004).
         room:
           type: string
           description: Nom de la salle réservée.

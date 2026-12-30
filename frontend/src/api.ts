@@ -27,7 +27,7 @@ export type Reservation = {
  */
 export type AvailableRooms = { rooms: Room[]; message?: string };
 
-/** Corps d'une demande de réservation ; `participants` voir data-model.md §4. */
+/** Corps d'une demande de réservation ou de modification (004, M6) ; `participants` voir data-model.md §4. */
 export type BookingPayload = {
   date: string;
   start: string;
@@ -47,6 +47,8 @@ export interface Api {
   listDay(room: string, date: string): Promise<ApiResult<Reservation[]>>;
   book(room: string, payload: BookingPayload): Promise<ApiResult<Reservation>>;
   cancel(number: number): Promise<ApiResult<Reservation>>;
+  /** Modification par le numéro ; les quatre éléments sont toujours envoyés (004, FR-013, M1, M6). */
+  modify(number: number, payload: BookingPayload): Promise<ApiResult<Reservation>>;
   /** Salles libres et assez grandes pour ces critères (005, FR-001). */
   searchRooms(criteria: BookingPayload): Promise<ApiResult<AvailableRooms>>;
 }
@@ -169,6 +171,16 @@ export function createHttpApi(fetchFn: typeof fetch): Api {
         reservation,
       ),
     cancel: (number) => call(`/api/reservations/${number}`, { method: "DELETE" }, reservation),
+    modify: (number, payload) =>
+      call(
+        `/api/reservations/${number}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+        reservation,
+      ),
     searchRooms: ({ date, start, end, participants }) => {
       const query = new URLSearchParams({ date, start, end, participants: String(participants) });
       return call(`/api/available-rooms?${query}`, { method: "GET" }, availableRooms);

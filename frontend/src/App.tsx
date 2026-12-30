@@ -5,6 +5,7 @@ import {
   BookingForm,
   CancelConfirmation,
   DayView,
+  ModificationForm,
   RoomDayPicker,
   RoomSearch,
   Unavailable,
@@ -16,8 +17,9 @@ import { toParticipants } from "./slots";
 export type AppProps = { api: Api; today: () => string };
 
 /**
- * Écran unique : vue de la journée (003) et recherche d'une salle libre (005). L'état est porté par le réducteur pur ;
- * ce composant déclenche les appels à l'`Api` et traduit chaque résultat en événement (W4).
+ * Écran unique : vue de la journée (003, 004) et recherche d'une salle libre (005). L'état est
+ * porté par le réducteur pur ; ce composant déclenche les appels à l'`Api` et traduit chaque
+ * résultat en événement (W4).
  */
 export function App({ api, today }: AppProps) {
   const [app, dispatch] = useReducer(reduceApp, today(), initialApp);
@@ -108,6 +110,27 @@ export function App({ api, today }: AppProps) {
     };
   }, [api, cancelling]);
 
+  // Passage à `pending = modify` : un seul appel `api.modify`, avec les quatre éléments saisis
+  // (004, FR-011, FR-014, M6). La relecture de la journée part de `modifyAccepted`.
+  const modifying = state.pending?.action === "modify" ? state.pending.number : null;
+  useEffect(() => {
+    const form = latest.current.screen.edit?.form;
+    if (modifying === null || form === undefined) return;
+    let active = true;
+    api
+      .modify(modifying, { ...form, participants: toParticipants(form.participants) })
+      .then((result) => {
+        if (!active) return;
+        if (result.kind === "ok") dispatch({ type: "modifyAccepted", reservation: result.value });
+        else if (result.kind === "refused")
+          dispatch({ type: "modifyRefused", message: result.message });
+        else dispatch({ type: "modifyUnreachable" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, modifying]);
+
   // Passage à `search.pending = search` : un seul appel `api.searchRooms` avec les critères
   // affichés (005, FR-006, FR-012).
   const searching = search.pending?.action === "search";
@@ -174,6 +197,8 @@ export function App({ api, today }: AppProps) {
                 date={state.date}
                 day={state.day}
                 disabled={busy}
+                editing={state.edit !== null}
+                onModify={(reservation) => dispatch({ type: "modifyRequested", reservation })}
                 onCancel={(reservation) => dispatch({ type: "cancelRequested", reservation })}
                 onRetry={() => dispatch({ type: "dayRetry" })}
               />
@@ -184,6 +209,17 @@ export function App({ api, today }: AppProps) {
                 disabled={busy}
                 onConfirm={() => dispatch({ type: "cancelConfirmed" })}
                 onAbandon={() => dispatch({ type: "cancelAbandoned" })}
+              />
+            )}
+            {state.edit !== null && (
+              <ModificationForm
+                reservation={state.edit.reservation}
+                form={state.edit.form}
+                busy={modifying !== null}
+                disabled={busy}
+                onField={(field, value) => dispatch({ type: "modifyFieldChanged", field, value })}
+                onSubmit={() => dispatch({ type: "modifySubmitted" })}
+                onAbandon={() => dispatch({ type: "modifyAbandoned" })}
               />
             )}
             <ActionMessage message={state.message} />

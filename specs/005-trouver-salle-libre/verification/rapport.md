@@ -5,6 +5,9 @@ Date : 2026-12-29. Branche de travail `sdd/005-trouver-salle-libre-phase-6`, par
 documentation et vérifications seulement. Les étapes Rouge sont consignées dans les comptes rendus
 des phases 2 à 5 de ce dossier ; cette phase n'en comporte pas.
 
+> Rapport antérieur à la livraison de 004. Intégration de `main` et contrat `1.4.0` :
+> [phase-7-integration.md](./phase-7-integration.md).
+
 ## Absence d'échafaudage (T054)
 
 - `todo!`, `unimplemented!`, `throw new Error` : aucune occurrence dans `backend/src/` et

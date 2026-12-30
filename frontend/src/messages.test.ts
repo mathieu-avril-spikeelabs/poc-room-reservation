@@ -4,6 +4,7 @@ import {
   formatBooked,
   formatCancelled,
   formatFoundRoomUnreachable,
+  formatModified,
   SEARCH_UNREACHABLE,
 } from "./messages";
 
@@ -26,6 +27,14 @@ describe("f003 — messages", () => {
   it("FR-008, US3-3 : formatCancelled reprend le texte de contracts/ui.md §3", () => {
     expect(formatCancelled({ ...r12, number: 7, participants: 3 })).toBe(
       "Réservation n° 7 annulée : salle Atlas, le 2027-01-15, de 10:00 à 11:00, pour 3 participant(s).",
+    );
+  });
+});
+
+describe("f004 — messages", () => {
+  it("FR-012 : formatModified reprend le texte de contracts/ui.md §3", () => {
+    expect(formatModified({ ...r12, number: 1, start: "14:00", end: "15:00" })).toBe(
+      "Réservation n° 1 modifiée : salle Atlas, le 2027-01-15, de 14:00 à 15:00, pour 5 participant(s).",
     );
   });
 });
