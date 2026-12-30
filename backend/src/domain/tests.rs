@@ -626,6 +626,373 @@ mod f002 {
 }
 
 // ---------------------------------------------------------------------------
+// specs/004-modifier-reservation : modification d'une réservation
+// ---------------------------------------------------------------------------
+
+/// Tests de la fonctionnalité 004 (tasks.md, « Regroupement des tests »). FR, US et SC désignent
+/// la spec de 004, CL les cas limites de l'annexe de tasks.md.
+mod f004 {
+    use super::*;
+
+    /// Jour des réservations de test.
+    fn j() -> NaiveDate {
+        d(2027, 1, 15)
+    }
+
+    /// Lendemain de [`j`].
+    fn j1() -> NaiveDate {
+        d(2027, 1, 16)
+    }
+
+    /// Moment de la demande par défaut : 2027-01-14 16:00.
+    fn veille() -> NaiveDateTime {
+        at(d(2027, 1, 14), 16, 0)
+    }
+
+    /// Réservation n° 1 : Atlas, 10:00–11:00, 5 participants.
+    fn n1() -> Reservation {
+        resa(1, "Atlas", j(), h(10, 0), h(11, 0), 5)
+    }
+
+    /// Réservation n° 2, adjacente à la n° 1 : Atlas, 11:00–12:00.
+    fn n2() -> Reservation {
+        resa(2, "Atlas", j(), h(11, 0), h(12, 0), 4)
+    }
+
+    /// Demande qui n'indique rien ; chaque test renseigne les éléments qu'il change.
+    fn rien() -> ReservationChanges {
+        ReservationChanges {
+            date: None,
+            start: None,
+            end: None,
+            participants: None,
+        }
+    }
+
+    fn creneau(debut: NaiveTime, fin: NaiveTime) -> ReservationChanges {
+        ReservationChanges {
+            start: Some(debut),
+            end: Some(fin),
+            ..rien()
+        }
+    }
+
+    fn participants(nombre: i64) -> ReservationChanges {
+        ReservationChanges {
+            participants: Some(nombre),
+            ..rien()
+        }
+    }
+
+    fn date(jour: NaiveDate) -> ReservationChanges {
+        ReservationChanges {
+            date: Some(jour),
+            ..rien()
+        }
+    }
+
+    /// Décision sur la réservation n° 1.
+    fn modifier_n1(
+        changements: &ReservationChanges,
+        existantes: &[Reservation],
+        now: NaiveDateTime,
+    ) -> Result<(usize, Reservation), ModificationRefusal> {
+        validate_modification(1, changements, &rooms(), existantes, now)
+    }
+
+    // User Story 1 : modifications acceptées
+
+    /// US1-1, FR-002 : nouveau créneau, même numéro, même salle, participants conservés ; la
+    /// position est celle de la réservation désignée, pas celle de la première.
+    #[test]
+    fn us1_1_changement_de_creneau() {
+        assert_eq!(
+            modifier_n1(&creneau(h(14, 0), h(15, 0)), &[n2(), n1()], veille()),
+            Ok((1, resa(1, "Atlas", j(), h(14, 0), h(15, 0), 5)))
+        );
+    }
+
+    /// US1-2, FR-001 : participants seuls, capacité inclusive ; le créneau est conservé.
+    #[test]
+    fn us1_2_changement_de_participants() {
+        assert_eq!(
+            modifier_n1(&participants(8), &[n1()], veille()),
+            Ok((0, resa(1, "Atlas", j(), h(10, 0), h(11, 0), 8)))
+        );
+    }
+
+    /// US1-3, FR-004, CL1 : le chevauchement avec son propre ancien créneau ne compte pas, que
+    /// le nouveau le chevauche en partie, y soit inclus ou l'englobe.
+    #[test]
+    fn us1_3_chevauche_son_ancien_creneau() {
+        for (debut, fin) in [
+            (h(10, 30), h(11, 30)),
+            (h(10, 0), h(10, 30)),
+            (h(9, 30), h(11, 30)),
+        ] {
+            assert_eq!(
+                modifier_n1(&creneau(debut, fin), &[n1()], veille()),
+                Ok((0, resa(1, "Atlas", j(), debut, fin, 5))),
+                "créneau {debut}–{fin}"
+            );
+        }
+    }
+
+    /// US1-4, FR-001 : date seule ; les horaires sont conservés.
+    #[test]
+    fn us1_4_changement_de_date() {
+        assert_eq!(
+            modifier_n1(&date(j1()), &[n1()], veille()),
+            Ok((0, resa(1, "Atlas", j1(), h(10, 0), h(11, 0), 5)))
+        );
+    }
+
+    /// US1-8, FR-003 : une réservation en cours est modifiable.
+    #[test]
+    fn us1_8_reservation_en_cours() {
+        assert_eq!(
+            modifier_n1(&creneau(h(10, 0), h(11, 30)), &[n1()], at(j(), 10, 12)),
+            Ok((0, resa(1, "Atlas", j(), h(10, 0), h(11, 30), 5)))
+        );
+    }
+
+    /// CL10, FR-003 : une réservation en cours peut être déplacée vers un créneau futur.
+    #[test]
+    fn cl_en_cours_vers_le_futur() {
+        assert_eq!(
+            modifier_n1(&date(j1()), &[n1()], at(j(), 10, 12)),
+            Ok((0, resa(1, "Atlas", j1(), h(10, 0), h(11, 0), 5)))
+        );
+    }
+
+    /// CL4, FR-004 : des valeurs identiques aux valeurs actuelles sont acceptées.
+    #[test]
+    fn cl_valeurs_identiques() {
+        let memes_valeurs = ReservationChanges {
+            date: Some(j()),
+            start: Some(h(10, 0)),
+            end: Some(h(11, 0)),
+            participants: Some(5),
+        };
+        assert_eq!(
+            modifier_n1(&memes_valeurs, &[n1()], veille()),
+            Ok((0, n1()))
+        );
+    }
+
+    /// CL2, CL3, FR-003 : un créneau adjacent à une autre réservation, ou identique à celui
+    /// d'une autre salle, est accepté.
+    #[test]
+    fn cl_adjacent_et_autre_salle() {
+        let existantes = [n1(), n2(), resa(3, "Borée", j(), h(14, 0), h(15, 0), 3)];
+        for (debut, fin) in [(h(10, 30), h(11, 0)), (h(14, 0), h(15, 0))] {
+            assert_eq!(
+                modifier_n1(&creneau(debut, fin), &existantes, veille()),
+                Ok((0, resa(1, "Atlas", j(), debut, fin, 5))),
+                "créneau {debut}–{fin}"
+            );
+        }
+    }
+
+    // User Story 2 : refus par une règle de 001
+
+    /// US2-1, FR-004 : le chevauchement avec une autre réservation de la salle est refusé.
+    #[test]
+    fn us2_1_chevauche_une_autre_reservation() {
+        assert_eq!(
+            modifier_n1(&creneau(h(10, 30), h(11, 30)), &[n1(), n2()], veille()),
+            Err(ModificationRefusal::Rule(Refusal::SlotAlreadyBooked))
+        );
+    }
+
+    /// US2-2, FR-003 : capacité de la salle conservée dépassée.
+    #[test]
+    fn us2_2_capacite_depassee() {
+        assert_eq!(
+            modifier_n1(&participants(9), &[n1()], veille()),
+            Err(ModificationRefusal::Rule(Refusal::CapacityExceeded {
+                capacity: 8
+            }))
+        );
+    }
+
+    /// US2-3, FR-003, CL5 : les règles portent sur la réservation résultante ; le début indiqué
+    /// égale la fin conservée.
+    #[test]
+    fn us2_3_debut_seul_creneau_invalide() {
+        let debut_seul = ReservationChanges {
+            start: Some(h(11, 0)),
+            ..rien()
+        };
+        assert_eq!(
+            modifier_n1(&debut_seul, &[n1()], veille()),
+            Err(ModificationRefusal::Rule(Refusal::InvalidSlot))
+        );
+    }
+
+    /// US2-4, FR-003 : horaires non alignés.
+    #[test]
+    fn us2_4_non_aligne() {
+        assert_eq!(
+            modifier_n1(&creneau(h(14, 20), h(16, 0)), &[n1()], veille()),
+            Err(ModificationRefusal::Rule(Refusal::MisalignedTimes))
+        );
+    }
+
+    /// US2-5, FR-003 : aucun participant.
+    #[test]
+    fn us2_5_zero_participant() {
+        assert_eq!(
+            modifier_n1(&participants(0), &[n1()], veille()),
+            Err(ModificationRefusal::Rule(Refusal::InvalidParticipants))
+        );
+    }
+
+    /// US2-6, FR-003 : la réservation est en cours, mais le nouveau créneau est déjà terminé.
+    #[test]
+    fn us2_6_creneau_dans_le_passe() {
+        assert_eq!(
+            modifier_n1(&creneau(h(10, 0), h(10, 30)), &[n1()], at(j(), 10, 40)),
+            Err(ModificationRefusal::Rule(Refusal::SlotInPast))
+        );
+    }
+
+    /// US2-9, FR-007 : capacité dépassée et chevauchement, seul le premier motif est indiqué.
+    #[test]
+    fn us2_9_priorite_capacite() {
+        let changements = ReservationChanges {
+            participants: Some(12),
+            ..creneau(h(10, 30), h(11, 30))
+        };
+        assert_eq!(
+            modifier_n1(&changements, &[n1(), n2()], veille()),
+            Err(ModificationRefusal::Rule(Refusal::CapacityExceeded {
+                capacity: 8
+            }))
+        );
+    }
+
+    // User Story 2 : refus propres à la modification
+
+    /// US2-7, FR-007 règle 1 : numéro inconnu. Contrôle : la même demande est acceptée pour le
+    /// n° 1, le refus vient donc bien du numéro.
+    #[test]
+    fn us2_7_reservation_inconnue() {
+        let changements = creneau(h(14, 0), h(15, 0));
+        assert_eq!(
+            validate_modification(99, &changements, &rooms(), &[n1()], veille()),
+            Err(ModificationRefusal::UnknownReservation)
+        );
+        assert_eq!(
+            modifier_n1(&changements, &[n1()], veille()),
+            Ok((0, resa(1, "Atlas", j(), h(14, 0), h(15, 0), 5)))
+        );
+    }
+
+    /// US2-8, FR-007 règle 2 : une fin actuelle égale au moment de la demande vaut réservation
+    /// terminée, même si le nouveau créneau est futur.
+    #[test]
+    fn us2_8_reservation_terminee() {
+        assert_eq!(
+            modifier_n1(&date(j1()), &[n1()], at(j(), 11, 0)),
+            Err(ModificationRefusal::ReservationEnded)
+        );
+    }
+
+    /// CL9, FR-007 : terminée et nouveau créneau invalide, « réservation terminée » prime.
+    #[test]
+    fn cl_priorite_terminee_avant_invalide() {
+        assert_eq!(
+            modifier_n1(&creneau(h(15, 0), h(14, 0)), &[n1()], at(j(), 11, 20)),
+            Err(ModificationRefusal::ReservationEnded)
+        );
+    }
+
+    // SC-002 : équivalence avec une nouvelle réservation
+
+    /// SC-002, FR-003, FR-004 : pour chaque combinaison d'éléments indiqués ou absents, la
+    /// décision est celle de `validate_booking` sur la réservation résultante, composée ici par
+    /// le test, en l'absence de la réservation modifiée. La grille atteint l'acceptation et
+    /// chacun des motifs 3 à 8 de FR-007.
+    #[test]
+    fn sc_002_equivalence_nouvelle_reservation() {
+        let now = at(j(), 10, 40);
+        let actuelle = n1();
+        let lendemain = resa(3, "Atlas", j1(), h(9, 0), h(10, 0), 2);
+        let boree = resa(4, "Borée", j(), h(14, 0), h(15, 0), 3);
+        let autres = [n2(), lendemain.clone(), boree.clone()];
+        let existantes = [n2(), actuelle.clone(), lendemain, boree];
+
+        let dates = [None, Some(d(2027, 1, 14)), Some(j()), Some(j1())];
+        let debuts = [
+            None,
+            Some(h(9, 30)),
+            Some(h(10, 20)),
+            Some(h(10, 30)),
+            Some(h(11, 0)),
+            Some(h(14, 0)),
+        ];
+        let fins = [
+            None,
+            Some(h(10, 30)),
+            Some(h(11, 30)),
+            Some(h(14, 45)),
+            Some(h(15, 0)),
+        ];
+        let nombres = [None, Some(-1), Some(0), Some(1), Some(8), Some(9)];
+
+        let mut acceptees = 0;
+        let mut motifs = [0; 6];
+        for date in dates {
+            for start in debuts {
+                for end in fins {
+                    for participants in nombres {
+                        let changements = ReservationChanges {
+                            date,
+                            start,
+                            end,
+                            participants,
+                        };
+                        let equivalente = req(
+                            "Atlas",
+                            date.unwrap_or(actuelle.date),
+                            start.unwrap_or(actuelle.start),
+                            end.unwrap_or(actuelle.end),
+                            participants.unwrap_or(i64::from(actuelle.participants)),
+                        );
+                        let attendu = validate_booking(&equivalente, &rooms(), &autres, now, 1);
+                        match &attendu {
+                            Ok(_) => acceptees += 1,
+                            Err(Refusal::InvalidSlot) => motifs[0] += 1,
+                            Err(Refusal::MisalignedTimes) => motifs[1] += 1,
+                            Err(Refusal::InvalidParticipants) => motifs[2] += 1,
+                            Err(Refusal::SlotInPast) => motifs[3] += 1,
+                            Err(Refusal::CapacityExceeded { .. }) => motifs[4] += 1,
+                            Err(Refusal::SlotAlreadyBooked) => motifs[5] += 1,
+                            Err(Refusal::RoomNotFound(salle)) => {
+                                unreachable!("la salle est conservée : {salle}")
+                            }
+                        }
+                        assert_eq!(
+                            modifier_n1(&changements, &existantes, now),
+                            attendu
+                                .map(|reservation| (1, reservation))
+                                .map_err(ModificationRefusal::Rule),
+                            "{changements:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(acceptees > 0, "aucune acceptation dans la grille");
+        assert!(
+            motifs.iter().all(|&n| n > 0),
+            "motif 3 à 8 absent de la grille : {motifs:?}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Fonctionnalité 005 : trouver une salle libre (specs/005-trouver-salle-libre)
 // ---------------------------------------------------------------------------
 

@@ -1,6 +1,7 @@
 //! Domaine pur de la réservation de salles (specs/001-room-booking, data-model.md), de
-//! l'annulation par numéro de réservation (specs/002-booking-cancellation, data-model.md) et de
-//! la recherche d'une salle libre (specs/005-trouver-salle-libre, data-model.md).
+//! l'annulation par numéro de réservation (specs/002-booking-cancellation, data-model.md), de la
+//! modification par numéro (specs/004-modifier-reservation, data-model.md) et de la recherche
+//! d'une salle libre (specs/005-trouver-salle-libre, data-model.md).
 //!
 //! Aucune dépendance HTTP ni lecture d'horloge : le moment de la demande est fourni en
 //! paramètre (research.md R9, R13).
@@ -295,6 +296,95 @@ pub fn validate_cancellation(
         return Err(CancellationRefusal::ReservationEnded);
     }
     Ok(position)
+}
+
+/// Demande de modification analysée (specs/004-modifier-reservation, FR-001, data-model.md
+/// `ReservationChanges`) : `None` signifie que la valeur actuelle est conservée.
+///
+/// La salle n'y figure pas : elle n'est pas modifiable (FR-002 de 004). Au moins un champ est
+/// renseigné ; la couche API le garantit (FR-008 de 004), le domaine n'en dépend pas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReservationChanges {
+    pub date: Option<NaiveDate>,
+    /// Pas forcément alignée.
+    pub start: Option<NaiveTime>,
+    /// Pas forcément postérieure au début résultant.
+    pub end: Option<NaiveTime>,
+    /// Peut être nul ou négatif.
+    pub participants: Option<i64>,
+}
+
+/// Motif de refus d'une demande de modification lisible (specs/004-modifier-reservation,
+/// FR-007, data-model.md `ModificationRefusal`, research.md M3).
+///
+/// Les variantes sont déclarées dans l'ordre de priorité de FR-007 de 004 ; seule la première
+/// règle enfreinte est signalée :
+///
+/// 1. `UnknownReservation` — aucune réservation existante ne porte ce numéro ;
+/// 2. `ReservationEnded` — fin actuelle égale ou antérieure au moment de la demande ;
+/// 3. `Rule` — motifs 3 à 8 : la réservation résultante enfreint une règle de 001, dans
+///    l'ordre de [`validate_booking`].
+///
+/// La demande illisible (FR-008 de 004) n'est **pas** une variante : elle est rejetée par la
+/// couche API avant tout appel au domaine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModificationRefusal {
+    UnknownReservation,
+    ReservationEnded,
+    Rule(Refusal),
+}
+
+/// Décide d'une demande de modification (specs/004-modifier-reservation, FR-001 à FR-004, FR-007,
+/// SC-002, data-model.md §2, research.md M2).
+///
+/// Fonction pure : renvoie la position dans `existing` de la réservation à remplacer et la
+/// réservation résultante, ou un seul motif, sans rien modifier. Étapes, la première qui échoue
+/// détermine le motif :
+///
+/// 1. une réservation de `existing` porte le numéro `number` ;
+/// 2. sa fin **actuelle** est postérieure à `now` (une réservation en cours est modifiable) ;
+/// 3. la demande résultante est composée : salle actuelle, éléments indiqués, sinon conservés ;
+/// 4. [`validate_booking`] l'accepte face aux **autres** réservations.
+pub fn validate_modification(
+    number: u64,
+    changes: &ReservationChanges,
+    rooms: &[Room],
+    existing: &[Reservation],
+    now: NaiveDateTime,
+) -> Result<(usize, Reservation), ModificationRefusal> {
+    // 1. Réservation désignée par son numéro (FR-007 de 004, motif 1).
+    let Some(position) = existing.iter().position(|r| r.number == number) else {
+        return Err(ModificationRefusal::UnknownReservation);
+    };
+
+    // 2. Réservation non terminée ; une fin égale au moment de la demande vaut réservation
+    // terminée (FR-003 de 004, FR-007 de 004, motif 2).
+    let current = &existing[position];
+    if current.date.and_time(current.end) <= now {
+        return Err(ModificationRefusal::ReservationEnded);
+    }
+
+    // 3. Réservation résultante : la salle n'est jamais modifiée (FR-001 et FR-002 de 004).
+    let request = BookingRequest {
+        room: current.room.clone(),
+        date: changes.date.unwrap_or(current.date),
+        start: changes.start.unwrap_or(current.start),
+        end: changes.end.unwrap_or(current.end),
+        participants: changes
+            .participants
+            .unwrap_or(i64::from(current.participants)),
+    };
+
+    // 4. Règles d'une nouvelle réservation, sans tenir compte de la réservation modifiée
+    // (FR-003 et FR-004 de 004, SC-002) ; le numéro actuel est conservé (FR-002 de 004).
+    let others: Vec<Reservation> = existing
+        .iter()
+        .filter(|r| r.number != number)
+        .cloned()
+        .collect();
+    validate_booking(&request, rooms, &others, now, number)
+        .map(|reservation| (position, reservation))
+        .map_err(ModificationRefusal::Rule)
 }
 
 #[cfg(test)]
