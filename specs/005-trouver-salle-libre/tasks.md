@@ -236,11 +236,11 @@ défaut : l'échec est consigné, puis corrigé par T051.
 
 - [X] T060 Fusionner `origin/main` dans la branche en gardant 004 et 005 ; `contracts/openapi.yaml` et les documents qui le citent en version `1.4.0`, entrée de 005 à la suite de celle de 004 ; constater qu'aucun test des deux branches n'a disparu (SC-006, `CLAUDE.md`)
 - [X] T061 Répercuter dans `spec.md` (FR-010, cas limites, SC-006), `data-model.md` et `contracts/ui.md` la clarification du 2026-12-29 : une modification acceptée retire les salles proposées (FR-010, principe III)
-- [ ] T062 Dans `mod f005` de `backend/tests/api.rs`, tester qu'une modification acceptée libère l'ancien créneau et occupe le nouveau dans la recherche (FR-002 ; garde-fou, vert dès l'écriture)
-- [ ] T063 Dans `frontend/src/search.test.ts` et `frontend/src/App.test.tsx`, tester : `modifyAccepted` retire les salles et garde les critères (FR-010) ; modification refusée ou injoignable → salles conservées (CL12) ; modification ouverte abandonnée si la vue change, conservée sinon (CL13) ; actions de modification ignorées pendant une demande de la recherche et `search.message` effacé à l'enregistrement (FR-012, Q1)
-- [ ] T064 Rouge : lancer `(cd frontend && npx vitest run -t f005)` et constater l'échec des tests de T063, sauf les garde-fous (FR-010, FR-012)
-- [ ] T065 Dans `frontend/src/search.ts`, traiter `modifyAccepted`, `modifyRequested`, `modifyAbandoned`, `modifySubmitted` et fermer la modification dans `foundRoomAccepted` selon `data-model.md` §3 ; constater le vert (FR-010, FR-012)
-- [ ] T066 Lancer `./check.sh`, dérouler l'essai réel de 004 et de 005 (`quickstart.md` §2 de chacune), arrêter les processus et consigner les résultats dans `specs/005-trouver-salle-libre/verification/phase-7-integration.md` (SC-006, principes II et V)
+- [X] T062 Dans `mod f005` de `backend/tests/api.rs`, tester qu'une modification acceptée libère l'ancien créneau et occupe le nouveau dans la recherche (FR-002 ; garde-fou, vert dès l'écriture)
+- [X] T063 Dans `frontend/src/search.test.ts` et `frontend/src/App.test.tsx`, tester : `modifyAccepted` retire les salles et garde les critères (FR-010) ; modification refusée ou injoignable → salles conservées (CL12) ; modification ouverte abandonnée si la vue change, conservée sinon (CL13) ; actions de modification ignorées pendant une demande de la recherche et `search.message` effacé à l'enregistrement (FR-012, Q1)
+- [X] T064 Rouge : lancer `(cd frontend && npx vitest run -t f005)` et constater l'échec des tests de T063, sauf les garde-fous (FR-010, FR-012)
+- [X] T065 Dans `frontend/src/search.ts`, traiter `modifyAccepted`, `modifyRequested`, `modifyAbandoned`, `modifySubmitted` et fermer la modification dans `foundRoomAccepted` selon `data-model.md` §3 ; constater le vert (FR-010, FR-012)
+- [X] T066 Lancer `./check.sh`, dérouler l'essai réel de 004 et de 005 (`quickstart.md` §2 de chacune), arrêter les processus et consigner les résultats dans `specs/005-trouver-salle-libre/verification/phase-7-integration.md` (SC-006, principes II et V)
 
 ---
 
