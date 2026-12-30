@@ -28,7 +28,8 @@ chargée.
 Aucun élément `status` ou `alert` n'est rendu quand il n'a rien à dire.
 
 Pendant toute demande, quelle que soit la zone d'origine, tous les contrôles des deux zones sont
-désactivés, y compris ceux du panneau de confirmation d'annulation s'il est ouvert.
+désactivés, y compris ceux du panneau de confirmation d'annulation et du formulaire de modification
+(004) s'ils sont ouverts.
 
 ## 2. Messages
 

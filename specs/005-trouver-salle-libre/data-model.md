@@ -124,16 +124,18 @@ numéro `bookedNumber`.
 | `foundRoomSubmitted(room)` | ignoré si occupé ou si `room` n'est pas dans `result.rooms` ; `pending = book(room)`, `message = null`, `screen.message = null` → `api.book(room, critères)` | FR-008, SC-003 |
 | `foundRoomAccepted(r)` | voir ci-dessous | FR-009, US2-2, US2-3 |
 | `foundRoomRefused(message)` / `foundRoomUnreachable` | `pending = null`, `message` renseigné ; `form`, `result` et journée inchangés | FR-011, US3-7 |
-| `bookSubmitted`, `cancelRequested`, `cancelConfirmed` (003) | ignorés si `search.pending !== null` ; sinon `reduce`. Si une demande part (`screen.pending` passe de `null` à une valeur), `search.message = null` | FR-012 de 003, FR-013 de 003 |
+| `bookSubmitted`, `cancelRequested`, `cancelConfirmed` (003), `modifyRequested`, `modifyAbandoned`, `modifySubmitted` (004) | ignorés si `search.pending !== null` ; sinon `reduce`. Si une demande part (`screen.pending` passe de `null` à une valeur), `search.message = null` | FR-012 de 003, FR-013 de 003 |
 | `bookAccepted`, `cancelAccepted` (003) | `reduce`, puis `search.result = null` ; `form` de recherche conservé | FR-010 |
-| tout autre événement de 003, dont `roomSelected` et `dateSelected` | `reduce` seul ; `search` inchangé | FR-006, FR-010 |
+| `modifyAccepted` (004) | ignoré si aucune modification n'est en cours ; sinon `reduce`, puis `search.result = null` ; `form` de recherche conservé | FR-010 |
+| tout autre événement de 003 ou de 004, dont `modifyRefused`, `modifyUnreachable`, `roomSelected` et `dateSelected` | `reduce` seul ; `search` inchangé | FR-006, FR-010 |
 
 `foundRoomAccepted(r)`, en une seule transition :
 
 - `search` : `pending = null`, `result = null`, `message = null`, `bookedNumber = r.number` ;
   heures et participants à `""`, date conservée ;
 - `screen` : `room = r.room`, `date = r.date`, `message = { kind: "booked", reservation: r }`,
-  `confirmCancel = null` (la ligne visée peut ne plus être affichée), journée redemandée par
+  `confirmCancel = null` (la ligne visée peut ne plus être affichée), `edit = null` si la salle ou la
+  date change (FR-011 de 004), journée redemandée par
   `requestDay(…, true)`, y compris si salle et date sont déjà les bonnes ; **`form` de la journée
   conservé**.
 

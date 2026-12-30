@@ -9,8 +9,9 @@
 **Input**: Description utilisateur : « Trouver une salle libre : pour une date, un créneau et un nombre de participants, afficher les salles assez grandes et libres, puis réserver directement l'une d'elles. »
 
 **Fonctionnalités utilisées** : [001 - Réservation de salles de réunion](../001-room-booking/spec.md),
-[002 - Annulation d'une réservation](../002-booking-cancellation/spec.md) et
-[003 - Interface web de réservation de salles](../003-booking-web-ui/spec.md). Cette spécification
+[002 - Annulation d'une réservation](../002-booking-cancellation/spec.md),
+[003 - Interface web de réservation de salles](../003-booking-web-ui/spec.md) et
+[004 - Modification d'une réservation](../004-modifier-reservation/spec.md). Cette spécification
 ne modifie aucune de leurs règles. Elle ajoute au système une seule capacité, la recherche des
 salles libres (FR-001), et à l'interface une zone de recherche à partir de laquelle on réserve.
 
@@ -115,10 +116,12 @@ déjà réservées.
 - Horaires non alignés sur 30 minutes : impossibles à saisir dans l'interface (FR-006) ; si le système en reçoit, il refuse la recherche avec le motif « horaires non alignés ».
 - Recherche répétée sans changement des réservations : même résultat, dans le même ordre ; rechercher ne réserve ni ne bloque aucune salle.
 - Créneau devenu passé entre la recherche et la réservation : la réservation est refusée par le système (« créneau dans le passé ») et traitée comme au scénario US3-7.
-- Réservation ou annulation acceptée depuis la vue de la journée pendant qu'un résultat est affiché : les salles proposées disparaissent, car elles peuvent être périmées ; les critères saisis sont conservés.
+- Réservation, modification ou annulation acceptée depuis la vue de la journée pendant qu'un résultat est affiché : les salles proposées disparaissent, car elles peuvent être périmées ; les critères saisis sont conservés.
 - Critères modifiés pendant qu'une recherche est en cours : impossible, les contrôles sont désactivés jusqu'à la réponse ou au délai de 10 secondes (règle de 003) ; une réponse arrivée après ce délai est ignorée.
 - Réservation sans réponse du système dans les 10 secondes : le message précise que le résultat n'a pas pu être confirmé et invite à vérifier la journée de la salle concernée, comme dans 003.
 - Réservation acceptée mais journée de la salle impossible à afficher : le message de confirmation avec le numéro reste affiché et un message distinct indique que la vue n'a pas pu être mise à jour, comme dans 003.
+- Modification refusée, sans réponse ou abandonnée pendant qu'un résultat est affiché : les salles proposées restent en place, puisqu'aucune modification n'a été acceptée.
+- Modification ouverte dans la vue de la journée (FR-010 de 004) quand une réservation issue de la recherche est acceptée : si la salle ou la date de la vue change, la modification est abandonnée sans effet (FR-011 de 004) ; sinon elle reste ouverte avec sa saisie.
 
 ## Exigences *(obligatoire)*
 
@@ -142,7 +145,7 @@ déjà réservées.
 - **FR-007**: L'interface DOIT afficher les salles fournies par le système, dans l'ordre où il les fournit, chacune avec son nom et sa capacité, en rappelant la date, le créneau et le nombre de participants recherchés. Si le résultat est vide, elle DOIT afficher le message fourni par le système (FR-005). Elle NE DOIT ni filtrer, ni trier, ni compléter elle-même ce résultat.
 - **FR-008**: Pour chaque salle proposée, l'interface DOIT offrir une action « Réserver » qui transmet directement au système, sans nouvelle saisie ni étape de confirmation, une demande de réservation de cette salle avec les critères de la recherche affichée. Cette demande est une réservation ordinaire de 001 : le système la réévalue entièrement et peut la refuser.
 - **FR-009**: Après une réservation acceptée depuis la recherche, l'interface DOIT afficher le message de confirmation de FR-008 de 003 (numéro, salle, date, horaires, participants), DOIT afficher dans la vue de la journée la salle et la date réservées, à jour, et DOIT retirer les salles proposées et remettre à vide les heures et le nombre de participants de la recherche ; la date de la recherche est conservée, de même que la saisie du formulaire de la vue de la journée.
-- **FR-010**: Les salles proposées DOIVENT être retirées de l'affichage dès qu'un critère de recherche est modifié, dès qu'une nouvelle recherche est lancée et dès qu'une réservation ou une annulation est acceptée depuis la vue de la journée. Un changement de salle ou de date dans la vue de la journée ne les retire pas.
+- **FR-010**: Les salles proposées DOIVENT être retirées de l'affichage dès qu'un critère de recherche est modifié, dès qu'une nouvelle recherche est lancée et dès qu'une réservation, une modification (004) ou une annulation est acceptée depuis la vue de la journée. Un changement de salle ou de date dans la vue de la journée ne les retire pas.
 - **FR-011**: Lorsque le système refuse une recherche ou une réservation issue de la recherche, l'interface DOIT afficher le motif qu'il fournit et conserver les critères saisis. Un refus de réservation DOIT en plus laisser en place les salles proposées et la vue de la journée.
 - **FR-012**: Les règles de 003 sur l'absence de refus anticipé par l'interface (FR-010 de 003), l'indisponibilité du système (FR-011 de 003), la durée d'affichage des messages (FR-012 de 003), les demandes en cours (FR-013 de 003) et l'utilisation en français et au clavier (FR-014 de 003) DOIVENT s'appliquer à la recherche et à la réservation qui en est issue. Le lancement d'une recherche ou la modification d'un critère rend caducs les messages affichés pour la recherche précédente.
 
@@ -162,7 +165,7 @@ déjà réservées.
 - **SC-003**: Une fois le résultat affiché, réserver une salle proposée demande une seule action et aucune ressaisie.
 - **SC-004**: Le résultat d'une recherche s'affiche en moins de 2 secondes (système local, conditions normales).
 - **SC-005**: Dans 100 % des recherches sans salle proposée, l'utilisateur voit un message qui en donne la raison (capacité insuffisante, salles déjà réservées, refus ou système injoignable) et sa saisie est intacte.
-- **SC-006**: Toutes les fonctions et tous les scénarios d'acceptation de 001, 002 et 003 restent valables sans modification.
+- **SC-006**: Toutes les fonctions et tous les scénarios d'acceptation de 001, 002, 003 et 004 restent valables sans modification.
 
 ## Assumptions
 
@@ -171,4 +174,4 @@ déjà réservées.
 - « Réserver directement » signifie sans étape de confirmation : l'action peut être défaite par l'annulation de 002, accessible dans la vue de la journée affichée après la réservation.
 - Une salle proposée n'est pas retenue pour l'utilisateur ; une autre fenêtre peut la réserver avant lui (US3-7). La mise à jour automatique du résultat dans ce cas est hors périmètre, comme dans 003.
 - Les hypothèses de 001 et 003 restent valables : salles prédéfinies, fuseau horaire unique, aucune authentification, un seul utilisateur à la fois, navigateur récent sur ordinateur.
-- Cette fonctionnalité ne dépend d'aucune autre fonctionnalité en cours et peut être livrée indépendamment. La modification d'une réservation est hors périmètre.
+- Cette fonctionnalité est livrée après 004. La modification d'une réservation relève de 004 ; seuls ses effets sur la recherche sont décrits ici (FR-010 et cas limites).
