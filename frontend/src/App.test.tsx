@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { type Api, type ApiResult, createHttpApi, type Reservation, type Room } from "./api";
-import { formatBooked, formatCancelled } from "./messages";
+import { formatBooked, formatCancelled, formatModified } from "./messages";
 
 const TODAY = "2027-01-15";
 
@@ -36,6 +36,7 @@ function fakeApi(
   bookImpl: Api["book"] = async () => ({ kind: "unreachable" }),
   cancelImpl: Api["cancel"] = async () => ({ kind: "unreachable" }),
   roomsImpl: Api["listRooms"] = async () => ({ kind: "ok", value: rooms }),
+  modifyImpl: Api["modify"] = async () => ({ kind: "unreachable" }),
 ) {
   const listDay = vi.fn((room: string, date: string): Promise<DayResult> => {
     const day = days[`${room} ${date}`];
@@ -45,13 +46,15 @@ function fakeApi(
   const book = vi.fn(bookImpl);
   const cancel = vi.fn(cancelImpl);
   const listRooms = vi.fn(roomsImpl);
+  const modify = vi.fn(modifyImpl);
   const api: Api = {
     listRooms,
     listDay,
     book,
     cancel,
+    modify,
   };
-  return { api, listDay, book, cancel, listRooms };
+  return { api, listDay, book, cancel, listRooms, modify };
 }
 
 /** Sélectionne une valeur dans une liste ou un champ trouvé par son libellé. */
@@ -714,5 +717,399 @@ describe("f003 — App", () => {
     down.listDay.mockImplementation(async () => ({ kind: "unreachable" }));
     renderApp(down.api);
     expect((await screen.findByRole("button", { name: "Réessayer" })).tagName).toBe("BUTTON");
+  });
+});
+
+describe("f004 — App", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const SLOT_TAKEN =
+    "Créneau déjà réservé : la salle est déjà réservée sur une partie du créneau demandé.";
+  const UNKNOWN = "Réservation inconnue : aucune réservation ne porte ce numéro.";
+  const MODIFY_DOWN =
+    "Le système de réservation est injoignable : la modification n'a pas pu être confirmée. Vérifiez la journée avant de réessayer.";
+  const VIEW_STALE =
+    "La vue de la journée n'a pas pu être mise à jour : le système de réservation est injoignable.";
+
+  const first = resa(1, "10:00", "11:00", { participants: 5 });
+  const noon = resa(2, "12:00", "13:00", { participants: 2 });
+  const FIELDS = ["Date", "Heure de début", "Heure de fin", "Nombre de participants"];
+
+  function button(name: string) {
+    return screen.getByRole("button", { name }) as HTMLButtonElement;
+  }
+
+  /** Formulaire de modification ouvert (nommé par son titre). */
+  function editForm() {
+    return screen.getByRole("form", { name: /^Modifier la réservation n° / });
+  }
+
+  function editField(label: string) {
+    return within(editForm()).getByLabelText(label) as HTMLInputElement | HTMLSelectElement;
+  }
+
+  function editValues() {
+    return FIELDS.map((label) => editField(label).value);
+  }
+
+  function edit(label: string, value: string) {
+    fireEvent.change(editField(label), { target: { value } });
+  }
+
+  /** Champ du formulaire « Nouvelle réservation ». */
+  function bookingField(label: string) {
+    const form = screen.getByRole("form", { name: "Nouvelle réservation" });
+    return within(form).getByLabelText(label) as HTMLInputElement | HTMLSelectElement;
+  }
+
+  function save() {
+    fireEvent.click(within(editForm()).getByRole("button", { name: "Enregistrer" }));
+  }
+
+  /** Affiche la journée (n° 1 à 10:00 et n° 2 à 12:00 par défaut) et ouvre la modification de la n° 1. */
+  async function openFirst(
+    modifyImpl?: Api["modify"],
+    days: Record<string, Reservation[] | Promise<DayResult>> = {
+      [`Atlas ${TODAY}`]: [first, noon],
+    },
+    others: { book?: Api["book"]; cancel?: Api["cancel"] } = {},
+  ) {
+    const fake = fakeApi(days, others.book, others.cancel, undefined, modifyImpl);
+    renderApp(fake.api);
+    await screen.findByRole("table");
+    fireEvent.click(button("Modifier la réservation n° 1"));
+    return fake;
+  }
+
+  it("US3-1, FR-010, P1, P2 : formulaire prérempli, focus sur « Date », aucun appel", async () => {
+    const { modify } = await openFirst();
+    expect(button("Modifier la réservation n° 1").textContent).toBe("Modifier");
+    const title = within(editForm()).getByRole("heading", { level: 2 });
+    expect(title.textContent).toBe("Modifier la réservation n° 1 — salle Atlas");
+    expect(within(editForm()).queryByLabelText("Salle")).toBeNull();
+    expect(editValues()).toEqual([TODAY, "10:00", "11:00", "5"]);
+    const expected = [["", "non choisi"], ...HOURS.map((h) => [h, h])];
+    expect(expected).toHaveLength(49);
+    for (const label of ["Heure de début", "Heure de fin"]) {
+      const { options } = editField(label) as HTMLSelectElement;
+      expect(Array.from(options).map((o) => [o.value, o.textContent])).toEqual(expected);
+    }
+    expect(document.activeElement).toBe(editField("Date"));
+
+    // contracts/ui.md §2 : une seule modification ouverte, « Annuler » reste actif.
+    for (const n of [1, 2]) {
+      expect(button(`Modifier la réservation n° ${n}`).disabled).toBe(true);
+      expect(button(`Annuler la réservation n° ${n}`).disabled).toBe(false);
+    }
+    expect(modify).not.toHaveBeenCalled();
+  });
+
+  it("US3-2, FR-012, SC-001 : acceptée, message, vue relue, formulaire fermé", async () => {
+    const moved = { ...first, start: "14:00", end: "15:00" };
+    const days = { [`Atlas ${TODAY}`]: [first, noon] };
+    const { modify, listDay } = await openFirst(async () => {
+      days[`Atlas ${TODAY}`] = [noon, moved];
+      return { kind: "ok", value: moved };
+    }, days);
+    edit("Heure de début", "14:00");
+    edit("Heure de fin", "15:00");
+    save();
+
+    const confirmation = await screen.findByText(
+      "Réservation n° 1 modifiée : salle Atlas, le 2027-01-15, de 14:00 à 15:00, pour 5 participant(s).",
+    );
+    expect(confirmation.getAttribute("role")).toBe("status");
+    await screen.findByRole("cell", { name: "14:00" });
+    expect(tableRows().map((r) => r.slice(0, 2))).toEqual([
+      ["2", "12:00"],
+      ["1", "14:00"],
+    ]);
+    expect(screen.queryByRole("form", { name: /^Modifier/ })).toBeNull();
+    expect(button("Modifier la réservation n° 1").disabled).toBe(false);
+    expect(listDay).toHaveBeenCalledTimes(2);
+    expect(modify).toHaveBeenCalledTimes(1);
+    expect(modify).toHaveBeenCalledWith(1, {
+      date: TODAY,
+      start: "14:00",
+      end: "15:00",
+      participants: 5,
+    });
+  });
+
+  it("US3-5, FR-012 : autre date, vue conservée et ligne disparue", async () => {
+    const moved = { ...first, date: "2027-01-16" };
+    const days = { [`Atlas ${TODAY}`]: [first, noon] };
+    const { listDay } = await openFirst(async () => {
+      days[`Atlas ${TODAY}`] = [noon];
+      return { kind: "ok", value: moved };
+    }, days);
+    edit("Date", "2027-01-16");
+    // Changer la date dans la modification ne change pas la vue (contracts/ui.md §2).
+    expect(listDay).toHaveBeenCalledTimes(1);
+    save();
+    expect((await screen.findByText(formatModified(moved))).textContent).toContain("2027-01-16");
+    await screen.findByRole("table");
+    expect(tableRows().map((r) => r[0])).toEqual(["2"]);
+    expect(controlValue("Date")).toBe(TODAY);
+    expect(listDay).toHaveBeenLastCalledWith("Atlas", TODAY);
+    expect(
+      screen.getByRole("heading", { level: 2, name: `Réservations du ${TODAY} — Atlas` }),
+    ).toBeTruthy();
+  });
+
+  it("US3-3, FR-011 : renoncer, aucun appel, ligne d'origine", async () => {
+    const { modify, listDay } = await openFirst();
+    edit("Heure de début", "15:00");
+    edit("Heure de fin", "16:00");
+    fireEvent.click(within(editForm()).getByRole("button", { name: "Renoncer à la modification" }));
+    expect(screen.queryByRole("form", { name: /^Modifier/ })).toBeNull();
+    expect(tableRows()[0].slice(0, 4)).toEqual(["1", "10:00", "11:00", "5"]);
+    expect(modify).not.toHaveBeenCalled();
+    expect(listDay).toHaveBeenCalledTimes(1);
+
+    // La saisie abandonnée n'est pas reprise à la réouverture.
+    fireEvent.click(button("Modifier la réservation n° 1"));
+    expect(editValues()).toEqual([TODAY, "10:00", "11:00", "5"]);
+  });
+
+  it("FR-011, CL14 : changer la salle ou la date de la vue ferme sans appel", async () => {
+    for (const [label, value] of [
+      ["Salle", "Borée"],
+      ["Date", "2027-01-16"],
+    ]) {
+      const { modify } = await openFirst();
+      edit("Heure de début", "15:00");
+      // Premier contrôle de ce libellé : celui de la vue, placé avant la modification.
+      fireEvent.change(screen.getAllByLabelText(label)[0], { target: { value } });
+      expect(screen.queryByRole("form", { name: /^Modifier/ })).toBeNull();
+      await screen.findByText("Aucune réservation pour cette salle ce jour-là.");
+      expect(modify).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  it("US3-4, FR-013, SC-005 : refus affiché tel quel, saisie et vue conservées", async () => {
+    const { listDay } = await openFirst(async () => ({
+      kind: "refused",
+      code: "SLOT_ALREADY_BOOKED",
+      message: SLOT_TAKEN,
+    }));
+    edit("Heure de début", "10:30");
+    edit("Heure de fin", "11:30");
+    save();
+    expect((await screen.findByRole("alert")).textContent).toBe(SLOT_TAKEN);
+    expect(editValues()).toEqual([TODAY, "10:30", "11:30", "5"]);
+    expect(tableRows().map((r) => r.slice(0, 3))).toEqual([
+      ["1", "10:00", "11:00"],
+      ["2", "12:00", "13:00"],
+    ]);
+    expect(listDay).toHaveBeenCalledTimes(1);
+  });
+
+  it("CL13, P2 : réservation annulée entre-temps, motif affiché, formulaire ouvert", async () => {
+    const days = { [`Atlas ${TODAY}`]: [first, noon] };
+    const { modify } = await openFirst(
+      async () => ({ kind: "refused", code: "RESERVATION_NOT_FOUND", message: UNKNOWN }),
+      days,
+      {
+        cancel: async () => {
+          days[`Atlas ${TODAY}`] = [noon];
+          return { kind: "ok", value: first };
+        },
+      },
+    );
+    edit("Heure de début", "10:30");
+    fireEvent.click(button("Annuler la réservation n° 1"));
+    fireEvent.click(button("Confirmer l'annulation"));
+    await screen.findByText(formatCancelled(first));
+    await screen.findByRole("table");
+    expect(tableRows().map((r) => r[0])).toEqual(["2"]);
+    expect(editValues()).toEqual([TODAY, "10:30", "11:00", "5"]);
+
+    save();
+    expect((await screen.findByRole("alert")).textContent).toBe(UNKNOWN);
+    expect(modify).toHaveBeenCalledTimes(1);
+    expect(editValues()).toEqual([TODAY, "10:30", "11:00", "5"]);
+  });
+
+  it("US3-6, FR-013, SC-005, P5 : injoignable, puis second envoi sans ressaisie", async () => {
+    let up = false;
+    const moved = { ...first, start: "14:00", end: "15:00" };
+    const { modify, listDay } = await openFirst(async () =>
+      up ? { kind: "ok", value: moved } : { kind: "unreachable" },
+    );
+    edit("Heure de début", "14:00");
+    edit("Heure de fin", "15:00");
+    save();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(MODIFY_DOWN);
+    expect(alert.textContent).not.toMatch(/refus/i);
+    expect(editValues()).toEqual([TODAY, "14:00", "15:00", "5"]);
+    expect(listDay).toHaveBeenCalledTimes(1);
+
+    up = true;
+    save();
+    await screen.findByText(formatModified(moved));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(modify).toHaveBeenCalledTimes(2);
+    expect(modify.mock.calls[1]).toEqual(modify.mock.calls[0]);
+  });
+
+  it("FR-012 : acceptée mais journée injoignable, confirmation conservée", async () => {
+    const { listDay } = await openFirst(async () => ({ kind: "ok", value: first }));
+    listDay.mockImplementation(async () => ({ kind: "unreachable" }));
+    save();
+    await screen.findByText(VIEW_STALE);
+    expect(screen.getByText(formatModified(first)).getAttribute("role")).toBe("status");
+    expect(button("Réessayer")).toBeTruthy();
+  });
+
+  it("CL6, FR-014, M6 : date vidée et participants « abc » transmis tels quels", async () => {
+    const INVALID = "Indiquez une date valide.";
+    const { modify } = await openFirst(async () => ({
+      kind: "refused",
+      code: "INVALID_REQUEST",
+      message: INVALID,
+    }));
+    edit("Date", "");
+    edit("Nombre de participants", "abc");
+    save();
+    expect((await screen.findByRole("alert")).textContent).toBe(INVALID);
+    expect(modify).toHaveBeenCalledWith(1, {
+      date: "",
+      start: "10:00",
+      end: "11:00",
+      participants: "abc",
+    });
+    expect(editValues()).toEqual(["", "10:00", "11:00", "abc"]);
+  });
+
+  it("CL4, M6 : valeurs identiques transmises avec les quatre champs et acceptées", async () => {
+    const { modify } = await openFirst(async () => ({ kind: "ok", value: first }));
+    save();
+    await screen.findByText(formatModified(first));
+    expect(modify).toHaveBeenCalledTimes(1);
+    expect(modify).toHaveBeenCalledWith(1, {
+      date: TODAY,
+      start: "10:00",
+      end: "11:00",
+      participants: 5,
+    });
+  });
+
+  /** Tous les contrôles affichés (boutons, listes, champs). */
+  function controls() {
+    return Array.from(
+      document.querySelectorAll<HTMLButtonElement | HTMLSelectElement | HTMLInputElement>(
+        "button, select, input",
+      ),
+    );
+  }
+
+  it("FR-014 : demande en cours signalée, contrôles désactivés, un seul appel", async () => {
+    let answer: (value: ApiResult<Reservation>) => void = () => {};
+    const { modify } = await openFirst(
+      () =>
+        new Promise<ApiResult<Reservation>>((r) => {
+          answer = r;
+        }),
+    );
+    save();
+    const busy = within(editForm()).getByRole("button", {
+      name: "Enregistrement en cours…",
+    }) as HTMLButtonElement;
+    fireEvent.click(busy);
+    fireEvent.submit(editForm());
+    expect(modify).toHaveBeenCalledTimes(1);
+    // Vue (2), lignes (4), modification (6), nouvelle réservation (4).
+    expect(controls()).toHaveLength(16);
+    expect(controls().filter((c) => !c.disabled)).toEqual([]);
+    expect(button("Réserver").disabled).toBe(true);
+
+    await act(async () => {
+      answer({ kind: "refused", code: "SLOT_ALREADY_BOOKED", message: SLOT_TAKEN });
+    });
+    expect(within(editForm()).getByRole("button", { name: "Enregistrer" })).toBeTruthy();
+    // Seuls les « Modifier » restent désactivés : la modification est toujours ouverte.
+    expect(
+      controls()
+        .filter((c) => c.disabled)
+        .map((c) => c.getAttribute("aria-label")),
+    ).toEqual(["Modifier la réservation n° 1", "Modifier la réservation n° 2"]);
+    expect(modify).toHaveBeenCalledTimes(1);
+  });
+
+  it("FR-014 : une réservation en cours désactive aussi la modification", async () => {
+    const { book } = await openFirst(undefined, undefined, {
+      book: () => new Promise<ApiResult<Reservation>>(() => {}),
+    });
+    fireEvent.click(button("Réserver"));
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(controls().filter((c) => !c.disabled)).toEqual([]);
+    expect(within(editForm()).getByRole("button", { name: "Enregistrer" })).toBeTruthy();
+  });
+
+  it("FR-014 : le panneau d'annulation resté ouvert est désactivé pendant l'enregistrement", async () => {
+    const { cancel } = await openFirst(() => new Promise<ApiResult<Reservation>>(() => {}));
+    fireEvent.click(button("Annuler la réservation n° 2"));
+    expect(button("Confirmer l'annulation").disabled).toBe(false);
+    save();
+    expect(button("Confirmer l'annulation").disabled).toBe(true);
+    expect(controls().filter((c) => !c.disabled)).toEqual([]);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("FR-014 : saisie de « Nouvelle réservation » intacte après ouverture, refus, acceptation", async () => {
+    let accept = false;
+    const fake = fakeApi(
+      { [`Atlas ${TODAY}`]: [first, noon] },
+      undefined,
+      undefined,
+      undefined,
+      async () =>
+        accept
+          ? { kind: "ok", value: first }
+          : { kind: "refused", code: "SLOT_ALREADY_BOOKED", message: SLOT_TAKEN },
+    );
+    renderApp(fake.api);
+    await screen.findByRole("table");
+    choose("Heure de début", "16:00");
+    choose("Heure de fin", "17:00");
+    choose("Nombre de participants", "3");
+    const typed = () =>
+      ["Heure de début", "Heure de fin", "Nombre de participants"].map(
+        (label) => bookingField(label).value,
+      );
+
+    fireEvent.click(button("Modifier la réservation n° 1"));
+    edit("Heure de début", "12:30");
+    expect(typed()).toEqual(["16:00", "17:00", "3"]);
+    save();
+    await screen.findByText(SLOT_TAKEN);
+    expect(typed()).toEqual(["16:00", "17:00", "3"]);
+    accept = true;
+    save();
+    await screen.findByText(formatModified(first));
+    expect(typed()).toEqual(["16:00", "17:00", "3"]);
+  });
+
+  it("FR-014 : libellés visibles et éléments natifs dans la modification", async () => {
+    await openFirst();
+    expect(editForm().tagName).toBe("FORM");
+    expect(FIELDS.map((label) => editField(label).tagName)).toEqual([
+      "INPUT",
+      "SELECT",
+      "SELECT",
+      "INPUT",
+    ]);
+    expect(editField("Date").getAttribute("type")).toBe("date");
+    expect(editField("Nombre de participants").getAttribute("inputmode")).toBe("numeric");
+    for (const label of FIELDS) expect(editField(label).labels?.[0]?.textContent).toContain(label);
+    const save = within(editForm()).getByRole("button", { name: "Enregistrer" });
+    expect([save.tagName, save.getAttribute("type")]).toEqual(["BUTTON", "submit"]);
+    const giveUp = within(editForm()).getByRole("button", { name: "Renoncer à la modification" });
+    expect([giveUp.tagName, giveUp.getAttribute("type")]).toEqual(["BUTTON", "button"]);
   });
 });

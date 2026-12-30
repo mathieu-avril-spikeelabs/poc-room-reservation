@@ -21,7 +21,7 @@ export type Reservation = {
   participants: number;
 };
 
-/** Corps d'une demande de réservation ; `participants` voir data-model.md §4. */
+/** Corps d'une demande de réservation ou de modification (004, M6) ; `participants` voir data-model.md §4. */
 export type BookingPayload = {
   date: string;
   start: string;
@@ -35,12 +35,14 @@ export type ApiResult<T> =
   | { kind: "refused"; code: string; message: string }
   | { kind: "unreachable" };
 
-/** Les quatre opérations utilisées par l'interface (injectées dans `App`, research.md W5). */
+/** Les cinq opérations utilisées par l'interface (injectées dans `App`, research.md W5). */
 export interface Api {
   listRooms(): Promise<ApiResult<Room[]>>;
   listDay(room: string, date: string): Promise<ApiResult<Reservation[]>>;
   book(room: string, payload: BookingPayload): Promise<ApiResult<Reservation>>;
   cancel(number: number): Promise<ApiResult<Reservation>>;
+  /** Modification par le numéro ; les quatre éléments sont toujours envoyés (004, FR-013, M1, M6). */
+  modify(number: number, payload: BookingPayload): Promise<ApiResult<Reservation>>;
 }
 
 /** Délai au-delà duquel le système est considéré injoignable (FR-011, clarification). */
@@ -152,5 +154,15 @@ export function createHttpApi(fetchFn: typeof fetch): Api {
         reservation,
       ),
     cancel: (number) => call(`/api/reservations/${number}`, { method: "DELETE" }, reservation),
+    modify: (number, payload) =>
+      call(
+        `/api/reservations/${number}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+        reservation,
+      ),
   };
 }

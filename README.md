@@ -1,7 +1,8 @@
 # POC — Réservation de salles de réunion
 
 Monorepo de la preuve de concept de réservation de salles, développée en Spec-Driven
-Development avec Spec Kit.
+Development avec Spec Kit : consulter la journée d'une salle, réserver, modifier et annuler une
+réservation, par l'API ou dans l'interface web.
 
 ## Structure
 
@@ -11,7 +12,7 @@ Development avec Spec Kit.
   [`frontend/README.md`](frontend/README.md) pour le démarrage et les vérifications.
 - [`specs/`](specs/) : spécifications, plans et contrats, communs à tout le projet.
 - [`contracts/openapi.yaml`](contracts/openapi.yaml) : contrat de référence de l'API (version
-  `1.2.1`), partagé par le back-end et le front-end.
+  `1.3.0`), partagé par le back-end et le front-end.
 
 ## Prérequis
 
@@ -35,7 +36,9 @@ les commandes `cargo` (`cargo test --locked`, `cargo run`…) se lancent aussi d
 
 Démarrer l'API (`TZ=Europe/Paris cargo run`) puis l'interface (`cd frontend && npm ci && npm run dev`)
 et ouvrir `http://127.0.0.1:5173`. Guide pas à pas :
-[`specs/003-booking-web-ui/quickstart.md`](specs/003-booking-web-ui/quickstart.md). L'essai réel
+[`specs/003-booking-web-ui/quickstart.md`](specs/003-booking-web-ui/quickstart.md), et
+[`specs/004-modifier-reservation/quickstart.md`](specs/004-modifier-reservation/quickstart.md) pour
+la modification d'une réservation. L'essai réel
 avant une PR est réparti entre l'agent (vérification par `curl` à travers le proxy `/api`) et le
 relecteur humain (parcours dans un navigateur) : voir la section « Essai réel » de
 [`CLAUDE.md`](CLAUDE.md).
