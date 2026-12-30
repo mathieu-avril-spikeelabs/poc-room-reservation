@@ -1418,6 +1418,59 @@ describe("f005 — App", () => {
     expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
   });
 
+  it("FR-010, CL8, CL12 : une modification refusée garde les salles, acceptée elle les retire", async () => {
+    const listed = resa(7, "14:00", "15:00");
+    const moved = { ...listed, start: "10:00", end: "11:00" };
+    const refusal = "Créneau déjà réservé : la salle est déjà réservée.";
+    const answers: ApiResult<Reservation>[] = [
+      { kind: "refused", code: "SLOT_ALREADY_BOOKED", message: refusal },
+      { kind: "ok", value: moved },
+    ];
+    const { api, modify, searchRooms } = fakeApi(
+      { [`Atlas ${TODAY}`]: [listed] },
+      undefined,
+      undefined,
+      undefined,
+      async () => answers.shift() ?? { kind: "unreachable" },
+      async () => ({ kind: "ok", value: both }),
+    );
+    renderApp(api);
+    await screen.findByRole("table");
+    fillSearch();
+    await submitSearch();
+    fireEvent.click(screen.getByRole("button", { name: "Modifier la réservation n° 7" }));
+    expect(foundRooms()).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await screen.findByText(refusal);
+    expect(foundRooms()).toEqual(["Borée (4 places)", "Atlas (8 places)"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await screen.findByText(formatModified(moved));
+    expect(foundRooms()).toBeNull();
+    expect(resultHeading()).toBeNull();
+    expect(searchValues()).toEqual(["2027-01-20", "10:00", "11:00", "3"]);
+    expect(modify).toHaveBeenCalledTimes(2);
+    expect(searchRooms).toHaveBeenCalledTimes(1);
+  });
+
+  it("CL13 : réserver une salle proposée ferme la modification ouverte sur une autre journée", async () => {
+    const { api, modify } = searchApi(
+      () => ({ kind: "ok", value: both }),
+      { [`Atlas ${TODAY}`]: [resa(7, "14:00", "15:00")] },
+      async () => ({ kind: "ok", value: boreaBooked }),
+    );
+    renderApp(api);
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Modifier la réservation n° 7" }));
+    fillSearch({ date: TODAY });
+    await submitSearch();
+    expect(screen.getByRole("form", { name: /^Modifier la réservation n° 7/ })).toBeTruthy();
+    await reserve(RESERVE_BOREA);
+    expect(screen.queryByRole("form", { name: /^Modifier/ })).toBeNull();
+    expect(modify).not.toHaveBeenCalled();
+  });
+
   it("US3-1, FR-005, FR-007 : aucune salle, message du système tel quel et critères rappelés", async () => {
     const message = "Aucune salle ne peut accueillir 9 personnes : la plus grande en accueille 8.";
     const { api } = searchApi(() => ({ kind: "ok", value: { rooms: [], message } }));

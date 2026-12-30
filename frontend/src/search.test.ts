@@ -391,4 +391,79 @@ describe("f005 — search", () => {
       expect(reduceApp(before, change).screen).toEqual(before.screen);
     }
   });
+
+  /** Modification de la réservation n° 7 ouverte (004). */
+  const edit: ScreenState["edit"] = {
+    reservation,
+    form: { date: TODAY, start: "14:00", end: "15:00", participants: "5" },
+  };
+  const modifying: Partial<ScreenState> = { edit, pending: { action: "modify", number: 7 } };
+
+  it("FR-010, CL8 : modifyAccepted retire le résultat, garde les critères", () => {
+    const before = app(modifying, { result: found });
+    const event: ScreenEvent = { type: "modifyAccepted", reservation };
+    const after = reduceApp(before, event);
+    expect(after.search).toEqual({ ...before.search, result: null });
+    expect(after.screen).toEqual(reduce(before.screen, event));
+    expect(after.screen.message).toEqual({ kind: "modified", reservation });
+  });
+
+  it("FR-010, CL9 : (complément) modifyAccepted sans modification en cours ignoré", () => {
+    const state = app({ edit }, { result: found });
+    expect(reduceApp(state, { type: "modifyAccepted", reservation })).toEqual(state);
+  });
+
+  it("CL12, FR-010 : modification refusée, injoignable ou abandonnée, résultat conservé", () => {
+    const cases: [Partial<ScreenState>, ScreenEvent][] = [
+      [modifying, { type: "modifyRefused", message: "Refus" }],
+      [modifying, { type: "modifyUnreachable" }],
+      [{ edit }, { type: "modifyFieldChanged", field: "start", value: "09:00" }],
+      [{ edit }, { type: "modifyAbandoned" }],
+    ];
+    for (const [screen, event] of cases) {
+      const before = app(screen, { result: found });
+      const after = reduceApp(before, event);
+      expect(after.search).toEqual(before.search);
+      expect(after.screen).toEqual(reduce(before.screen, event));
+      expect(after.screen).not.toEqual(before.screen);
+    }
+  });
+
+  it("FR-012 : modifyRequested, modifyAbandoned et modifySubmitted ignorés pendant une demande de la recherche", () => {
+    for (const search of [searching, bookingFound]) {
+      const closed = app({}, search);
+      expect(reduceApp(closed, { type: "modifyRequested", reservation })).toEqual(closed);
+      const open = app({ edit }, search);
+      expect(reduceApp(open, { type: "modifyAbandoned" })).toEqual(open);
+      expect(reduceApp(open, { type: "modifySubmitted" })).toEqual(open);
+    }
+  });
+
+  it("FR-012, Q1 : search.message effacé quand une modification est enregistrée, pas à l'ouverture", () => {
+    const opened = reduceApp(app({}, { result: found, ...refusedSearch }), {
+      type: "modifyRequested",
+      reservation,
+    });
+    expect(opened.screen.edit).not.toBeNull();
+    expect(opened.search.message).toEqual(refusedSearch.message);
+    const sent = reduceApp(opened, { type: "modifySubmitted" });
+    expect(sent.screen.pending).toEqual({ action: "modify", number: 7 });
+    expect(sent.search.message).toBeNull();
+    expect(sent.search.result).toEqual(found);
+  });
+
+  it("CL13, FR-011 de 004 : foundRoomAccepted abandonne la modification si la salle ou la date change", () => {
+    const views: [Partial<ScreenState>, ScreenState["edit"]][] = [
+      [{ room: "Atlas", date: "2027-01-20" }, null],
+      [{ room: "Borée", date: TODAY }, null],
+      [{ room: "Borée", date: "2027-01-20" }, edit],
+    ];
+    for (const [view, expected] of views) {
+      const after = reduceApp(app({ ...view, edit }, bookingFound), {
+        type: "foundRoomAccepted",
+        reservation: booked,
+      });
+      expect(after.screen.edit).toEqual(expected);
+    }
+  });
 });

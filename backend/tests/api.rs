@@ -1876,6 +1876,34 @@ mod f005 {
         assert_eq!(corps, atlas_seule());
     }
 
+    /// FR-002, FR-010 : une modification acceptée (004) libère l'ancien créneau et occupe le
+    /// nouveau ; une modification refusée ne change pas le résultat.
+    #[tokio::test]
+    async fn fr002_recherche_apres_modification() {
+        let app = app(horloge_defaut);
+        let (statut, _) = reserver(&app, "Bor%C3%A9e", "10:00", "11:00", 3).await;
+        assert_eq!(statut, StatusCode::CREATED);
+        let modifier = |corps: &'static str| {
+            let requete = Request::patch("/reservations/1")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(corps))
+                .expect("requête PATCH");
+            lire(&app, requete)
+        };
+
+        let (statut, _) = modifier(r#"{"participants":5}"#).await;
+        assert_eq!(statut, StatusCode::UNPROCESSABLE_ENTITY);
+        let (_, corps) = chercher(&app, "10:00", "11:00", "3").await;
+        assert_eq!(corps, atlas_seule());
+
+        let (statut, _) = modifier(r#"{"start":"14:00","end":"15:00"}"#).await;
+        assert_eq!(statut, StatusCode::OK);
+        let (_, corps) = chercher(&app, "10:00", "11:00", "3").await;
+        assert_eq!(corps, boree_puis_atlas());
+        let (_, corps) = chercher(&app, "14:00", "15:00", "3").await;
+        assert_eq!(corps, atlas_seule());
+    }
+
     /// US1-6, FR-002 : une salle réservée n'est plus proposée ; elle l'est de nouveau après
     /// l'annulation.
     #[tokio::test]
