@@ -20,6 +20,10 @@ salles libres (FR-001), et à l'interface une zone de recherche à partir de laq
 
 - Q: Une modification de réservation (fonctionnalité 004) faite depuis la vue de la journée doit-elle retirer les salles proposées, comme une réservation ou une annulation ? → A: Oui. Toute modification acceptée retire les salles proposées : elles ne reflètent plus l'état du système.
 
+### Session 2026-12-29
+
+- Q: Une modification est ouverte dans la vue de la journée quand une réservation issue de la recherche est acceptée : que devient-elle ? → A: Si la salle ou la date de la vue change, la modification est abandonnée sans effet (FR-011 de 004) ; sinon elle reste ouverte avec sa saisie.
+
 ## Scénarios utilisateur et tests *(obligatoire)*
 
 Les exemples utilisent les salles prédéfinies du système, fournies dans cet ordre : « Atlas »
