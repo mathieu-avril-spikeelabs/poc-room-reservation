@@ -100,7 +100,7 @@ export function initial(today: string): ScreenState {
 }
 
 /** Nouvelle demande de journée : `daySeq` avance, toute réponse antérieure sera ignorée (CL2). */
-function requestDay(state: ScreenState, afterAction = false): ScreenState {
+export function requestDay(state: ScreenState, afterAction = false): ScreenState {
   return { ...state, day: { status: "loading", afterAction }, daySeq: state.daySeq + 1 };
 }
 

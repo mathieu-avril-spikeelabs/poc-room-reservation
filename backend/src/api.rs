@@ -16,7 +16,11 @@
 //! La modification `PATCH /reservations/{number}` (specs/004-modifier-reservation) suit le même
 //! schéma : demande illisible, sans élément à modifier ou sans numéro rejetée en `400` (FR-008),
 //! puis décision confiée à [`validate_modification`] (FR-007).
+//!
+//! La recherche `GET /available-rooms` (specs/005-trouver-salle-libre) aussi : paramètre illisible
+//! rejeté en `400`, puis décision confiée à [`find_available_rooms`] (FR-004).
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use axum::{
@@ -35,8 +39,8 @@ use serde_json::{Map, Value};
 
 use crate::domain::{
     BookingRequest, CancellationRefusal, ModificationRefusal, Refusal, Reservation,
-    ReservationChanges, Room, reservations_for_day, validate_booking, validate_cancellation,
-    validate_modification,
+    ReservationChanges, Room, RoomSearch, RoomSearchOutcome, find_available_rooms,
+    reservations_for_day, validate_booking, validate_cancellation, validate_modification,
 };
 
 /// État partagé de l'application (research.md R7, R9).
@@ -78,6 +82,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         // Liste des salles (specs/003-booking-web-ui, FR-001, research.md W1).
         .route("/rooms", get(list_rooms))
+        // Recherche d'une salle libre (specs/005-trouver-salle-libre, FR-001, research.md S1).
+        .route("/available-rooms", get(search_available_rooms))
         .route(
             "/rooms/{room_name}/reservations",
             post(create_reservation).get(list_reservations),
@@ -108,6 +114,45 @@ pub fn router(state: AppState) -> Router {
 /// le `Store` (les salles n'y sont pas), aucune lecture d'horloge.
 async fn list_rooms(State(state): State<Arc<AppState>>) -> Json<Vec<RoomDto>> {
     Json(state.rooms.iter().map(RoomDto::from).collect())
+}
+
+/// `GET /available-rooms?date=…&start=…&end=…&participants=…` (specs/005-trouver-salle-libre,
+/// FR-001 à FR-005, research.md S1, S3, S4).
+///
+/// Le stockage est seulement lu : rien n'est enregistré ni bloqué et aucun numéro n'est
+/// consommé (FR-001). L'absence de salle n'est pas une erreur : `200`, liste vide et message
+/// (FR-005).
+async fn search_available_rooms(
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let search = match parse_search(&params) {
+        Ok(search) => search,
+        Err(error) => return error.into_response(),
+    };
+    let now = (state.now)();
+    let store = lock_store(&state);
+    let (rooms, message) =
+        match find_available_rooms(&search, &state.rooms, &store.reservations, now) {
+            Ok(RoomSearchOutcome::Available(rooms)) => (rooms, None),
+            Ok(RoomSearchOutcome::NoRoomLargeEnough { largest_capacity }) => {
+                let message = format!(
+                    "Aucune salle ne peut accueillir {} personnes : la plus grande en accueille \
+                     {largest_capacity}.",
+                    search.participants
+                );
+                (vec![], Some(message))
+            }
+            Ok(RoomSearchOutcome::AllLargeEnoughBooked) => {
+                (vec![], Some(MSG_ALL_BOOKED.to_string()))
+            }
+            Err(refusal) => return ApiError::from(refusal).into_response(),
+        };
+    let dto = AvailableRoomsDto {
+        rooms: rooms.iter().map(RoomDto::from).collect(),
+        message,
+    };
+    (StatusCode::OK, Json(dto)).into_response()
 }
 
 /// `POST /rooms/{roomName}/reservations` (FR-002, FR-008, data-model.md §4).
@@ -289,11 +334,35 @@ const MSG_NUMBER_TO_MODIFY: &str = "Indiquez le numéro de la réservation à mo
 const MSG_NOTHING_TO_MODIFY: &str = "Indiquez au moins un élément à modifier : la date, l'heure \
                                      de début, l'heure de fin ou le nombre de participants.";
 
+/// Raison d'un résultat de recherche vide quand toutes les salles assez grandes sont prises
+/// (specs/005-trouver-salle-libre, FR-005, data-model.md §2).
+const MSG_ALL_BOOKED: &str =
+    "Toutes les salles assez grandes sont déjà réservées sur tout ou partie de ce créneau.";
+
 /// Analyse le corps d'une demande de réservation (schéma `BookingRequest` du contrat,
 /// data-model.md §3) : `INVALID_REQUEST` avec le message du premier champ absent, vide, du
 /// mauvais type ou mal formé, dans l'ordre date, début, fin, participants (FR-012).
 fn parse_booking(fields: &Map<String, Value>, room: String) -> Result<BookingRequest, ApiError> {
-    let text = |name: &str| fields.get(name).and_then(Value::as_str);
+    let (date, start, end) = parse_slot(|name| fields.get(name).and_then(Value::as_str))?;
+    let participants = match fields.get("participants") {
+        Some(Value::Number(n)) => participants_to_i64(n),
+        _ => return Err(ApiError::invalid_request(MSG_PARTICIPANTS)),
+    };
+    Ok(BookingRequest {
+        room,
+        date,
+        start,
+        end,
+        participants,
+    })
+}
+
+/// Lecture de la date et des deux heures, commune à la réservation et à la recherche
+/// (specs/005-trouver-salle-libre, FR-004) : `text` donne le texte d'un champ, `None` s'il est
+/// absent ou n'est pas du texte ; le premier champ en défaut donne le message.
+fn parse_slot<'a>(
+    text: impl Fn(&str) -> Option<&'a str>,
+) -> Result<(NaiveDate, NaiveTime, NaiveTime), ApiError> {
     let date = text("date")
         .and_then(parse_date)
         .ok_or_else(|| ApiError::invalid_request(MSG_DATE))?;
@@ -303,12 +372,21 @@ fn parse_booking(fields: &Map<String, Value>, room: String) -> Result<BookingReq
     let end = text("end")
         .and_then(parse_time)
         .ok_or_else(|| ApiError::invalid_request(MSG_END))?;
-    let participants = match fields.get("participants") {
-        Some(Value::Number(n)) => participants_to_i64(n),
-        _ => return Err(ApiError::invalid_request(MSG_PARTICIPANTS)),
-    };
-    Ok(BookingRequest {
-        room,
+    Ok((date, start, end))
+}
+
+/// Analyse les paramètres d'une recherche (specs/005-trouver-salle-libre, FR-004, research.md
+/// S3) : mêmes messages et même ordre que [`parse_booking`]. Le nombre de participants est lu
+/// comme un nombre JSON, ce qui garde la frontière de la réservation entre illisible (`abc`,
+/// vide) et invalide (`0`, `-3`, `2.5`).
+fn parse_search(params: &HashMap<String, String>) -> Result<RoomSearch, ApiError> {
+    let text = |name: &str| params.get(name).map(String::as_str);
+    let (date, start, end) = parse_slot(text)?;
+    let participants = text("participants")
+        .and_then(|p| p.parse::<serde_json::Number>().ok())
+        .map(|n| participants_to_i64(&n))
+        .ok_or_else(|| ApiError::invalid_request(MSG_PARTICIPANTS))?;
+    Ok(RoomSearch {
         date,
         start,
         end,
@@ -400,6 +478,17 @@ impl From<&Room> for RoomDto {
             capacity: room.capacity,
         }
     }
+}
+
+/// Résultat d'une recherche de salle libre (schéma `AvailableRooms` du contrat,
+/// specs/005-trouver-salle-libre, FR-003, FR-005, data-model.md `AvailableRoomsDto`).
+#[derive(Debug, Serialize)]
+pub struct AvailableRoomsDto {
+    /// Salles libres et assez grandes, par capacité croissante (`AvailableRoomsDto.rooms`).
+    pub rooms: Vec<RoomDto>,
+    /// Présent si et seulement si `rooms` est vide (`AvailableRoomsDto.message`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// Réservation renvoyée au client (schéma `Reservation` du contrat).

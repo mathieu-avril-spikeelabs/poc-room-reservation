@@ -253,3 +253,102 @@ describe("f004 — api", () => {
     expect(signal?.aborted).toBe(true);
   });
 });
+
+describe("f005 — api", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const criteria = { date: "2027-01-15", start: "10:00", end: "11:00", participants: 3 };
+
+  /** Paramètres de requête de l'appel `index`, après vérification du chemin et de la méthode. */
+  function sentParams(fetchMock: ReturnType<typeof fetchReturning>, index: number) {
+    const [url, init] = fetchMock.mock.calls[index];
+    expect(init?.method ?? "GET").toBe("GET");
+    expect(init?.body).toBeUndefined();
+    const parsed = new URL(String(url), "http://test");
+    expect(parsed.pathname).toBe("/api/available-rooms");
+    return Array.from(parsed.searchParams);
+  }
+
+  it("FR-012 : searchRooms transmet les quatre critères encodés, participants en texte", async () => {
+    const fetchMock = fetchReturning(200, { rooms: [borea, atlas] });
+    const api = createHttpApi(fetchMock);
+
+    await api.searchRooms(criteria);
+    await api.searchRooms({ ...criteria, participants: "3 & 4=é" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sentParams(fetchMock, 0)).toEqual([
+      ["date", "2027-01-15"],
+      ["start", "10:00"],
+      ["end", "11:00"],
+      ["participants", "3"],
+    ]);
+    // Sans encodage, `&` et `=` créeraient un paramètre de plus.
+    expect(sentParams(fetchMock, 1)[3]).toEqual(["participants", "3 & 4=é"]);
+    expect(sentParams(fetchMock, 1)).toHaveLength(4);
+  });
+
+  it("FR-012 : searchRooms transmet les valeurs vides telles quelles", async () => {
+    const fetchMock = fetchReturning(200, { rooms: [atlas] });
+    await createHttpApi(fetchMock).searchRooms({ date: "", start: "", end: "", participants: "" });
+    expect(sentParams(fetchMock, 0)).toEqual([
+      ["date", ""],
+      ["start", ""],
+      ["end", ""],
+      ["participants", ""],
+    ]);
+  });
+
+  it("FR-005, SC-005 : résultat conforme → ok, liste vide sans message → unreachable", async () => {
+    const search = (body: unknown) =>
+      createHttpApi(fetchReturning(200, body)).searchRooms(criteria);
+    expect(await search({ rooms: [borea, atlas] })).toEqual({
+      kind: "ok",
+      value: { rooms: [borea, atlas] },
+    });
+    const empty = { rooms: [], message: "Aucune salle ne peut accueillir 9 personnes." };
+    expect(await search(empty)).toEqual({ kind: "ok", value: empty });
+
+    expect(await search({ rooms: [] })).toEqual({ kind: "unreachable" });
+    // (complément) Autres corps hors contrat.
+    expect(await search({ rooms: [], message: 9 })).toEqual({ kind: "unreachable" });
+    expect(await search({ rooms: [{ name: "Atlas" }] })).toEqual({ kind: "unreachable" });
+    expect(await search([atlas])).toEqual({ kind: "unreachable" });
+  });
+
+  it("FR-011 : searchRooms refusée (422) → refused, message intact", async () => {
+    const message = "Créneau dans le passé : le créneau demandé est déjà terminé.";
+    const api = createHttpApi(fetchReturning(422, { code: "SLOT_IN_PAST", message }));
+    expect(await api.searchRooms(criteria)).toEqual({
+      kind: "refused",
+      code: "SLOT_IN_PAST",
+      message,
+    });
+  });
+
+  it("FR-012, CL9 : searchRooms sans résultat après 10 s → unreachable, réponse tardive ignorée", async () => {
+    vi.useFakeTimers();
+    let late: (r: Response) => void = () => {};
+    const fetchMock = vi.fn<typeof fetch>(
+      () =>
+        new Promise<Response>((r) => {
+          late = r;
+        }),
+    );
+    const results: unknown[] = [];
+    void createHttpApi(fetchMock)
+      .searchRooms(criteria)
+      .then((r) => results.push(r));
+
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(results).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(results).toEqual([{ kind: "unreachable" }]);
+
+    late(response(200, { rooms: [atlas] }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(results).toEqual([{ kind: "unreachable" }]);
+  });
+});

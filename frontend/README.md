@@ -3,9 +3,10 @@
 Interface web en TypeScript + React, servie par Vite en développement
 ([`specs/003-booking-web-ui/`](../specs/003-booking-web-ui/)). Elle permet de consulter la journée
 d'une salle, de réserver, d'annuler et de modifier une réservation affichée
-([`specs/004-modifier-reservation/`](../specs/004-modifier-reservation/)). Elle ne contient aucune règle
+([`specs/004-modifier-reservation/`](../specs/004-modifier-reservation/)), et de rechercher une salle
+libre ([`specs/005-trouver-salle-libre/`](../specs/005-trouver-salle-libre/)). Elle ne contient aucune règle
 métier : toutes les décisions viennent de l'API ([`contracts/openapi.yaml`](../contracts/openapi.yaml),
-version `1.3.0`).
+version `1.4.0`).
 
 ## Prérequis
 
@@ -39,12 +40,14 @@ npm run check   # biome ci . && tsc --noEmit && vitest run
 Les tests sont placés à côté du code (`src/*.test.ts(x)`) et s'exécutent dans jsdom, sans
 navigateur ni réseau : l'API et la date du jour sont injectées dans `App` (simulées en test).
 Chaque fonctionnalité a son propre bloc `describe` par fichier de test : `f003 — <fichier>` pour
-l'interface de 003, `f004 — <fichier>` pour la modification ; une fonctionnalité future ajoutera
-`f00N — <fichier>`. Pour ne lancer que les tests d'une fonctionnalité :
+l'interface de 003, `f004 — <fichier>` pour la modification, `f005 — <fichier>` pour la recherche ;
+une fonctionnalité future ajoutera `f00N — <fichier>`. Pour ne lancer que les tests d'une
+fonctionnalité :
 
 ```sh
-npx vitest run -t f003
-npx vitest run -t f004
+npx vitest run -t f003   # interface web (003)
+npx vitest run -t f004   # modification d'une réservation (004)
+npx vitest run -t f005   # recherche d'une salle libre (005)
 ```
 
 ## Essai réel
@@ -59,4 +62,5 @@ l'API et le serveur Vite étant lancés, l'essai est réparti en deux rôles
 - **relecteur humain** : parcours dans un navigateur des scénarios de la fonctionnalité, sur sa
   branche, après la fusion de la PR `sdd:done` et avant la livraison : les 17 scénarios de
   [`quickstart.md` §4](../specs/003-booking-web-ui/quickstart.md) pour 003, les 12 scénarios de
-  [`quickstart.md` §3](../specs/004-modifier-reservation/quickstart.md) pour 004.
+  [`quickstart.md` §3](../specs/004-modifier-reservation/quickstart.md) pour 004 et les
+  14 étapes de [`quickstart.md` §3](../specs/005-trouver-salle-libre/quickstart.md) pour 005.

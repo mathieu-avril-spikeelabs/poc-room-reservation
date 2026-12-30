@@ -10,7 +10,7 @@ Application de réservation de salles développée en Spec-Driven Development av
 - `backend/` : API REST en Rust (axum), membre du workspace Cargo défini dans le `Cargo.toml` racine.
 - `frontend/` : application React + TypeScript (choix technique arrêté le 2026-12-17), servie par Vite en développement ; elle joint l'API par le proxy `/api` du serveur Vite. Prérequis : Node.js 22 LTS ou plus récent, avec npm (voir `frontend/README.md`).
 - `specs/` et `.specify/` : communs à tout le projet.
-- `contracts/openapi.yaml` : contrat de référence de l'API, source unique de vérité pour le back-end et le front-end (version `1.3.0` : `1.2.0` ajoute `GET /rooms` pour 003, `1.2.1` reformule les messages `INVALID_REQUEST`, `1.3.0` ajoute `PATCH /reservations/{number}` pour 004).
+- `contracts/openapi.yaml` : contrat de référence de l'API, source unique de vérité pour le back-end et le front-end (version `1.4.0` : `1.2.0` ajoute `GET /rooms` pour 003, `1.2.1` reformule les messages `INVALID_REQUEST`, `1.3.0` ajoute `PATCH /reservations/{number}` pour 004, `1.4.0` ajoute `GET /available-rooms` pour 005).
 
 ## Contrat d'API
 - Toute fonctionnalité qui modifie l'API met à jour `contracts/openapi.yaml` (version sémantique de `info.version`, entrée dans l'historique de la description) au lieu de créer un nouveau contrat complet.
@@ -21,8 +21,8 @@ Application de réservation de salles développée en Spec-Driven Development av
 Toutes les commandes se lancent depuis la racine du dépôt.
 - Référence avant toute PR : `./check.sh` (constitution, principe V). Il lance le formatage, le lint et les tests de chaque partie, s'arrête à la première erreur, et c'est exactement ce que lance la CI.
 - Ne pas renommer le job CI « Vérification (fmt, clippy, tests) » de `.github/workflows/ci.yml` : ce nom est le check exigé par le ruleset protection-main de GitHub ; le changer bloque toutes les PR.
-- Back-end, commandes ciblées : `cargo test --locked`, `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`.
-- Front-end : `frontend/package.json` DOIT fournir un script `check` qui enchaîne formatage, lint, typage et tests sans réseau (`biome ci . && tsc --noEmit && vitest run`) ; `./check.sh` l'appelle avec `npm ci && npm run check`. Commandes ciblées : `cd frontend && npm ci && npm run check`, et `cd frontend && npx vitest run -t f003` pour les seuls tests de 003 ; `cd frontend && npx vitest run -t f004` pour ceux de 004.
+- Back-end, commandes ciblées : `cargo test --locked`, `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, et `cargo test --locked f005` pour les seuls tests de 005 (`f004` pour ceux de 004).
+- Front-end : `frontend/package.json` DOIT fournir un script `check` qui enchaîne formatage, lint, typage et tests sans réseau (`biome ci . && tsc --noEmit && vitest run`) ; `./check.sh` l'appelle avec `npm ci && npm run check`. Commandes ciblées : `cd frontend && npm ci && npm run check`, et `cd frontend && npx vitest run -t f003` pour les seuls tests de 003, `cd frontend && npx vitest run -t f004` pour ceux de 004, `cd frontend && npx vitest run -t f005` pour ceux de 005.
 
 ## Essai réel
 Avant d'ouvrir une PR qui modifie le comportement, lancer l'application et vérifier à la main les scénarios touchés, y compris au moins une requête invalide, puis vérifier que l'application répond toujours après chaque refus.

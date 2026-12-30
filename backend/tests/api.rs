@@ -1663,3 +1663,316 @@ mod f004 {
         assert_eq!(corps["number"], 2, "corps : {corps}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Fonctionnalité 005 : trouver une salle libre (specs/005-trouver-salle-libre)
+// ---------------------------------------------------------------------------
+
+/// `GET /available-rooms`. Sans autre précision, les références FR, US, CL et SC désignent la
+/// spec 005 ; Q et S désignent son `plan.md` et son `research.md`.
+mod f005 {
+    use super::*;
+
+    const MSG_DATE: &str = "Indiquez une date valide.";
+    const MSG_DEBUT: &str = "Choisissez une heure de début.";
+    const MSG_FIN: &str = "Choisissez une heure de fin.";
+    const MSG_PARTICIPANTS: &str = "Indiquez le nombre de participants (un nombre entier).";
+
+    /// Recherche le 2027-01-15.
+    async fn chercher(
+        app: &Router,
+        debut: &str,
+        fin: &str,
+        participants: &str,
+    ) -> (StatusCode, Value) {
+        let uri = format!(
+            "/available-rooms?date=2027-01-15&start={debut}&end={fin}&participants={participants}"
+        );
+        get(app, &uri).await
+    }
+
+    /// Demande la réservation d'une salle (nom encodé) le 2027-01-15.
+    async fn reserver(
+        app: &Router,
+        salle: &str,
+        debut: &str,
+        fin: &str,
+        participants: i64,
+    ) -> (StatusCode, Value) {
+        let corps = format!(
+            r#"{{"date":"2027-01-15","start":"{debut}","end":"{fin}","participants":{participants}}}"#
+        );
+        post_json(app, &format!("/rooms/{salle}/reservations"), &corps).await
+    }
+
+    fn boree_puis_atlas() -> Value {
+        serde_json::json!({
+            "rooms": [
+                { "name": "Borée", "capacity": 4 },
+                { "name": "Atlas", "capacity": 8 }
+            ]
+        })
+    }
+
+    fn atlas_seule() -> Value {
+        serde_json::json!({ "rooms": [{ "name": "Atlas", "capacity": 8 }] })
+    }
+
+    /// US1-1, FR-003 : corps exact, salles par capacité croissante, sans clé `message`.
+    #[tokio::test]
+    async fn us1_1_salles_proposees_200() {
+        let app = app(horloge_defaut);
+        let (statut, corps) = chercher(&app, "10:00", "11:00", "3").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        assert_eq!(corps, boree_puis_atlas());
+    }
+
+    /// US3-1, FR-005 : aucune salle assez grande → liste vide et message exact, pas un refus.
+    #[tokio::test]
+    async fn us3_1_aucune_salle_assez_grande_200() {
+        let app = app(horloge_defaut);
+        let (statut, corps) = chercher(&app, "10:00", "11:00", "9").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        assert_eq!(
+            corps,
+            serde_json::json!({
+                "rooms": [],
+                "message": "Aucune salle ne peut accueillir 9 personnes : la plus grande en \
+                            accueille 8."
+            })
+        );
+    }
+
+    /// US3-2, FR-005 : salles assez grandes déjà réservées → liste vide et second message exact.
+    #[tokio::test]
+    async fn us3_2_salles_deja_reservees_200() {
+        let app = app(horloge_defaut);
+        reserver_atlas(&app, "2027-01-15", "10:00", "11:00", 5).await;
+        let (statut, corps) = chercher(&app, "10:00", "11:00", "5").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        assert_eq!(
+            corps,
+            serde_json::json!({
+                "rooms": [],
+                "message": "Toutes les salles assez grandes sont déjà réservées sur tout ou \
+                            partie de ce créneau."
+            })
+        );
+    }
+
+    /// US3-3 à US3-5, CL4, CL5, FR-004, S3 : chaque refus → `422`, code et message existants ;
+    /// un nombre lisible mais non entier, nul ou négatif est un nombre de participants invalide.
+    #[tokio::test]
+    async fn us3_3_a_us3_5_refus_422() {
+        const CRENEAU: &str = "Créneau invalide : l'heure de fin doit être strictement \
+                               postérieure à l'heure de début, le même jour.";
+        const ALIGNEMENT: &str = "Horaires non alignés : le début et la fin doivent tomber sur \
+                                  une tranche de 30 minutes (minutes à 00 ou 30).";
+        const PARTICIPANTS: &str =
+            "Nombre de participants invalide : il doit être un entier strictement positif.";
+        const PASSE: &str = "Créneau dans le passé : le créneau demandé est déjà terminé.";
+        let app = app(horloge_10h12);
+        for (debut, fin, participants, code, message) in [
+            ("14:00", "13:00", "3", "INVALID_SLOT", CRENEAU),
+            ("14:15", "15:00", "3", "MISALIGNED_TIMES", ALIGNEMENT),
+            ("14:00", "15:00", "0", "INVALID_PARTICIPANTS", PARTICIPANTS),
+            ("14:00", "15:00", "-3", "INVALID_PARTICIPANTS", PARTICIPANTS),
+            (
+                "14:00",
+                "15:00",
+                "2.5",
+                "INVALID_PARTICIPANTS",
+                PARTICIPANTS,
+            ),
+            ("09:00", "10:00", "3", "SLOT_IN_PAST", PASSE),
+            // CL4 : un refus l'emporte sur l'absence de salle assez grande.
+            ("09:00", "10:00", "9", "SLOT_IN_PAST", PASSE),
+        ] {
+            let demande = format!("{debut}–{fin}, {participants}");
+            let (statut, corps) = chercher(&app, debut, fin, participants).await;
+            assert_eq!(statut, StatusCode::UNPROCESSABLE_ENTITY, "{demande}");
+            assert_eq!(
+                corps,
+                serde_json::json!({ "code": code, "message": message }),
+                "{demande}"
+            );
+        }
+        // Créneau en cours à 10:12 : recherche recevable, avec la même horloge injectée.
+        let (statut, corps) = chercher(&app, "10:00", "10:30", "3").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        assert_eq!(corps, boree_puis_atlas());
+    }
+
+    /// US3-6, FR-004 : paramètre absent, vide ou mal formé → `400 INVALID_REQUEST` et message
+    /// du premier champ en cause, avant tout motif métier.
+    #[tokio::test]
+    async fn us3_6_demande_illisible_400() {
+        let app = app(horloge_defaut);
+        for (parametres, message) in [
+            // Date absente, vide, mal formée.
+            ("?start=10:00&end=11:00&participants=3", MSG_DATE),
+            ("?date=&start=10:00&end=11:00&participants=3", MSG_DATE),
+            (
+                "?date=2027-02-30&start=10:00&end=11:00&participants=3",
+                MSG_DATE,
+            ),
+            // Heure de début.
+            ("?date=2027-01-15&end=11:00&participants=3", MSG_DEBUT),
+            (
+                "?date=2027-01-15&start=&end=11:00&participants=3",
+                MSG_DEBUT,
+            ),
+            (
+                "?date=2027-01-15&start=25:00&end=11:00&participants=3",
+                MSG_DEBUT,
+            ),
+            // Heure de fin.
+            ("?date=2027-01-15&start=10:00&participants=3", MSG_FIN),
+            ("?date=2027-01-15&start=10:00&end=&participants=3", MSG_FIN),
+            (
+                "?date=2027-01-15&start=10:00&end=11h&participants=3",
+                MSG_FIN,
+            ),
+            // Participants.
+            ("?date=2027-01-15&start=10:00&end=11:00", MSG_PARTICIPANTS),
+            (
+                "?date=2027-01-15&start=10:00&end=11:00&participants=",
+                MSG_PARTICIPANTS,
+            ),
+            (
+                "?date=2027-01-15&start=10:00&end=11:00&participants=abc",
+                MSG_PARTICIPANTS,
+            ),
+            // Tous absents, puis plusieurs défauts : le premier dans l'ordre.
+            ("", MSG_DATE),
+            ("?date=abc&start=&end=&participants=", MSG_DATE),
+            ("?date=2027-01-15&start=&end=&participants=", MSG_DEBUT),
+            (
+                "?date=2027-01-15&start=10:00&end=&participants=abc",
+                MSG_FIN,
+            ),
+            // Illisible et créneau invalide à la fois : illisible l'emporte.
+            (
+                "?date=2027-01-15&start=14:00&end=13:00&participants=abc",
+                MSG_PARTICIPANTS,
+            ),
+        ] {
+            let (statut, corps) = get(&app, &format!("/available-rooms{parametres}")).await;
+            assert_eq!(statut, StatusCode::BAD_REQUEST, "« {parametres} »");
+            assert_eq!(
+                corps,
+                serde_json::json!({ "code": "INVALID_REQUEST", "message": message }),
+                "« {parametres} »"
+            );
+        }
+    }
+
+    /// Q4, S3 : paramètre répété → la dernière valeur est retenue.
+    #[tokio::test]
+    async fn q4_parametre_repete_derniere_valeur() {
+        let app = app(horloge_defaut);
+        let (statut, corps) = chercher(&app, "10:00", "11:00", "1&participants=5").await;
+        assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+        assert_eq!(corps, atlas_seule());
+    }
+
+    /// FR-002, FR-010 : une modification acceptée (004) libère l'ancien créneau et occupe le
+    /// nouveau ; une modification refusée ne change pas le résultat.
+    #[tokio::test]
+    async fn fr002_recherche_apres_modification() {
+        let app = app(horloge_defaut);
+        let (statut, _) = reserver(&app, "Bor%C3%A9e", "10:00", "11:00", 3).await;
+        assert_eq!(statut, StatusCode::CREATED);
+        let modifier = |corps: &'static str| {
+            let requete = Request::patch("/reservations/1")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(corps))
+                .expect("requête PATCH");
+            lire(&app, requete)
+        };
+
+        let (statut, _) = modifier(r#"{"participants":5}"#).await;
+        assert_eq!(statut, StatusCode::UNPROCESSABLE_ENTITY);
+        let (_, corps) = chercher(&app, "10:00", "11:00", "3").await;
+        assert_eq!(corps, atlas_seule());
+
+        let (statut, _) = modifier(r#"{"start":"14:00","end":"15:00"}"#).await;
+        assert_eq!(statut, StatusCode::OK);
+        let (_, corps) = chercher(&app, "10:00", "11:00", "3").await;
+        assert_eq!(corps, boree_puis_atlas());
+        let (_, corps) = chercher(&app, "14:00", "15:00", "3").await;
+        assert_eq!(corps, atlas_seule());
+    }
+
+    /// US1-6, FR-002 : une salle réservée n'est plus proposée ; elle l'est de nouveau après
+    /// l'annulation.
+    #[tokio::test]
+    async fn us1_6_salle_de_nouveau_proposee_apres_annulation() {
+        let app = app(horloge_defaut);
+        let (statut, _) = reserver(&app, "Bor%C3%A9e", "10:00", "11:00", 3).await;
+        assert_eq!(statut, StatusCode::CREATED);
+        let (_, corps) = chercher(&app, "10:00", "11:00", "3").await;
+        assert_eq!(corps, atlas_seule());
+
+        let annulation = Request::delete("/reservations/1")
+            .body(Body::empty())
+            .expect("requête DELETE");
+        let (statut, _) = lire(&app, annulation).await;
+        assert_eq!(statut, StatusCode::OK);
+        let (_, corps) = chercher(&app, "10:00", "11:00", "3").await;
+        assert_eq!(corps, boree_puis_atlas());
+    }
+
+    /// CL6, FR-001 : rechercher ne réserve rien et ne consomme aucun numéro.
+    #[tokio::test]
+    async fn cl6_recherche_repetee_sans_effet() {
+        let app = app(horloge_defaut);
+        for _ in 0..3 {
+            let (statut, corps) = chercher(&app, "10:00", "11:00", "3").await;
+            assert_eq!(statut, StatusCode::OK, "corps : {corps}");
+            assert_eq!(corps, boree_puis_atlas());
+        }
+        let (statut, corps) = reserver(&app, "Bor%C3%A9e", "10:00", "11:00", 3).await;
+        assert_eq!(statut, StatusCode::CREATED, "corps : {corps}");
+        assert_eq!(corps["number"], 1, "corps : {corps}");
+    }
+
+    /// SC-002, FR-002 : les salles proposées sont exactement celles dont la réservation
+    /// identique répond `201` au même moment.
+    #[tokio::test]
+    async fn sc002_salles_proposees_reservables() {
+        for (debut, fin, participants, nombre_attendu) in [
+            ("10:00", "11:00", 3, 0),
+            ("10:30", "11:30", 3, 1),
+            ("11:00", "12:00", 3, 2),
+            ("11:00", "12:00", 5, 1),
+            ("09:00", "10:00", 4, 2),
+            ("11:00", "12:00", 9, 0),
+        ] {
+            let demande = format!("{debut}–{fin}, {participants}");
+            // État neuf à chaque recherche : Atlas prise 10:00–11:00, Borée 10:00–10:30.
+            let app = app(horloge_defaut);
+            reserver_atlas(&app, "2027-01-15", "10:00", "11:00", 5).await;
+            let (statut, _) = reserver(&app, "Bor%C3%A9e", "10:00", "10:30", 3).await;
+            assert_eq!(statut, StatusCode::CREATED);
+
+            let (statut, corps) = chercher(&app, debut, fin, &participants.to_string()).await;
+            assert_eq!(statut, StatusCode::OK, "{demande} : {corps}");
+            let proposees: Vec<&str> = corps["rooms"]
+                .as_array()
+                .expect("tableau « rooms »")
+                .iter()
+                .map(|salle| salle["name"].as_str().expect("nom de salle"))
+                .collect();
+            assert_eq!(proposees.len(), nombre_attendu, "{demande}");
+            for (nom, encode) in [("Atlas", "Atlas"), ("Borée", "Bor%C3%A9e")] {
+                let (statut, _) = reserver(&app, encode, debut, fin, participants).await;
+                assert_eq!(
+                    proposees.contains(&nom),
+                    statut == StatusCode::CREATED,
+                    "{demande}, salle {nom}"
+                );
+            }
+        }
+    }
+}
