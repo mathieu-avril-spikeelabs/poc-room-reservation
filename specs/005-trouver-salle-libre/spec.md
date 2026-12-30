@@ -14,6 +14,12 @@
 ne modifie aucune de leurs règles. Elle ajoute au système une seule capacité, la recherche des
 salles libres (FR-001), et à l'interface une zone de recherche à partir de laquelle on réserve.
 
+## Clarifications
+
+### Session 2026-12-29
+
+- Q: Une modification de réservation (fonctionnalité 004) faite depuis la vue de la journée doit-elle retirer les salles proposées, comme une réservation ou une annulation ? → A: Oui. Toute modification acceptée retire les salles proposées : elles ne reflètent plus l'état du système.
+
 ## Scénarios utilisateur et tests *(obligatoire)*
 
 Les exemples utilisent les salles prédéfinies du système, fournies dans cet ordre : « Atlas »
