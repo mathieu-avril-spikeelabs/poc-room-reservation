@@ -2,7 +2,7 @@
  * État de la recherche d'une salle libre et réducteur de l'application (005, research.md S5,
  * data-model.md §3).
  *
- * `reduceApp` enveloppe `reduce` (003) : il traite les événements de la recherche, délègue les
+ * `reduceApp` enveloppe `reduce` (003, 004) : il traite les événements de la recherche, délègue les
  * autres, puis applique les règles croisées entre les deux zones. Pur, il ne lève jamais
  * d'exception.
  */
@@ -32,7 +32,7 @@ export type SearchState = {
   bookedNumber: number | null;
 };
 
-/** État de l'application : vue de la journée (003) et recherche (005). */
+/** État de l'application : vue de la journée (003, 004) et recherche (005). */
 export type AppState = { screen: ScreenState; search: SearchState };
 
 /** Événements de la recherche (data-model.md §3). */
@@ -111,10 +111,12 @@ export function reduceApp(state: AppState, event: AppEvent): AppState {
             search: { ...search, pending: { action: "book", room: event.room }, message: null },
           };
     // FR-009, US2-2, US2-3, Q3 : confirmation, journée réservée relue, recherche vidée sauf la
-    // date ; la saisie de la vue de la journée est conservée.
+    // date ; la saisie de la vue de la journée est conservée. Une modification ouverte est
+    // abandonnée si la salle ou la date de la vue change (CL13, FR-011 de 004).
     case "foundRoomAccepted": {
       if (search.pending?.action !== "book") return state;
       const { reservation } = event;
+      const sameView = screen.room === reservation.room && screen.date === reservation.date;
       return {
         screen: requestDay(
           {
@@ -123,6 +125,7 @@ export function reduceApp(state: AppState, event: AppEvent): AppState {
             date: reservation.date,
             message: { kind: "booked", reservation },
             confirmCancel: null,
+            edit: sameView ? screen.edit : null,
           },
           true,
         ),
@@ -162,7 +165,10 @@ export function reduceApp(state: AppState, event: AppEvent): AppState {
     // une demande qui part efface aussi le message de la recherche (Q1).
     case "bookSubmitted":
     case "cancelRequested":
-    case "cancelConfirmed": {
+    case "cancelConfirmed":
+    case "modifyRequested":
+    case "modifyAbandoned":
+    case "modifySubmitted": {
       if (search.pending !== null) return state;
       const next = reduce(screen, event);
       const sent = screen.pending === null && next.pending !== null;
@@ -172,7 +178,12 @@ export function reduceApp(state: AppState, event: AppEvent): AppState {
     case "bookAccepted":
     case "cancelAccepted":
       return { screen: reduce(screen, event), search: { ...search, result: null } };
-    // FR-006, FR-010 : le reste de 003 est sans effet sur la recherche.
+    // FR-010, clarification du 2026-12-29 : de même pour une modification acceptée (004).
+    case "modifyAccepted":
+      return screen.pending?.action === "modify"
+        ? { screen: reduce(screen, event), search: { ...search, result: null } }
+        : state;
+    // FR-006, FR-010, CL12 : le reste de 003 et de 004 est sans effet sur la recherche.
     default:
       return { screen: reduce(screen, event), search };
   }
